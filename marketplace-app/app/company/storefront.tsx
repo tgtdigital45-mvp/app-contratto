@@ -34,7 +34,7 @@ export default function StorefrontScreen() {
         setLoading(true);
         setError(false);
         try {
-            const { data, error: fetchError } = await supabase.from('companies').select('*').eq('owner_id', user.id).single();
+            const { data, error: fetchError } = await supabase.from('companies').select('id, business_name, bio, logo_url, cover_url, is_public, portfolio, description').eq('owner_id', user.id).single();
             if (fetchError) throw fetchError;
             if (data) {
                 setCompany(data);

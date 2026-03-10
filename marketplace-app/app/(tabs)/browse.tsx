@@ -62,7 +62,7 @@ export default function BrowseScreen() {
             } else {
                 // Sem busca textual, usa query direta
                 let query = supabase.from('companies').select(`
-                    id, business_name, bio, logo_url, cover_url, address_city, address_state, rating,
+                    id, business_name, bio, logo_url, cover_url, address_city, address_state,
                     services(category_id)
                 `, { count: 'exact' });
 

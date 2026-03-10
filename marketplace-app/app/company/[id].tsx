@@ -74,7 +74,7 @@ export default function CompanyProfileScreen() {
         setLoading(true);
         try {
             const [{ data: compData, error: compErr }, { data: srvData }, { data: revData }] = await Promise.all([
-                supabase.from('companies').select('*').eq('id', id).single(),
+                supabase.from('companies').select('id, business_name, bio, address_city, address_state, cover_url, logo_url, address_street, address_number, address_neighborhood, address_zip, instagram_url, linkedin_url, facebook_url').eq('id', id).single(),
                 supabase.from('services').select('*').eq('company_id', id).eq('is_active', true),
                 supabase.from('reviews').select('id, rating, comment, created_at, profiles:reviewer_id(first_name, last_name)').eq('company_id', id).order('created_at', { ascending: false }).limit(5)
             ]);
