@@ -10,6 +10,7 @@ import { Skeleton } from '../../components/ui/SkeletonLoader';
 import FadeInView from '../../components/ui/FadeInView';
 import EmptyState from '../../components/ui/EmptyState';
 import * as Haptics from 'expo-haptics';
+import { logger } from '../../utils/logger';
 
 type StripeBalance = {
     available: { amount: number; currency: string }[];
@@ -89,7 +90,7 @@ export default function FinanceScreen() {
             setMonthlyMetrics({ total: monthlyTotal, count: dbOrders?.length || 0 });
 
         } catch (e) {
-            console.error('Finance Fetch Error:', e);
+            logger.error('Finance Fetch Error:', e);
             setError(true);
         } finally {
             setLoading(false);

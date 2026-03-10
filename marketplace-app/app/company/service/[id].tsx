@@ -8,6 +8,7 @@ import * as Haptics from 'expo-haptics';
 import { Colors, Spacing, BorderRadius, Typography, Shadows, AnimationConfig } from '../../../utils/theme';
 import { Skeleton } from '../../../components/ui/SkeletonLoader';
 import FadeInView from '../../../components/ui/FadeInView';
+import { logger } from '../../../utils/logger';
 
 type Service = {
     id: string;
@@ -42,7 +43,7 @@ export default function ServiceDetailScreen() {
                 if (error) throw error;
                 setService(data);
             } catch (error) {
-                console.error('Error fetching service details:', error);
+                logger.error('Error fetching service details:', error);
             } finally {
                 setLoading(false);
             }
@@ -122,7 +123,7 @@ export default function ServiceDetailScreen() {
                                         message: `Confira "${service.title}" no CONTRATTO! Preço: ${service.price_type === 'fixed' ? `R$ ${service.price.toFixed(2)}` : 'Sob orçamento'}`,
                                     });
                                 } catch (e) {
-                                    console.error('Share error:', e);
+                                    logger.error('Share error:', e);
                                 }
                             }}
                         >

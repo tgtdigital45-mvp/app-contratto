@@ -9,6 +9,7 @@ import * as Haptics from 'expo-haptics';
 import { Colors, Spacing, BorderRadius, Typography, Shadows, AnimationConfig } from '../../../utils/theme';
 import { Skeleton } from '../../../components/ui/SkeletonLoader';
 import FadeInView from '../../../components/ui/FadeInView';
+import { logger } from '../../../utils/logger';
 
 type formField = {
     id: string;
@@ -46,7 +47,7 @@ export default function ServiceFormScreen() {
                 if (error) throw error;
                 setService(data);
             } catch (error) {
-                console.error('Error fetching service:', error);
+                logger.error('Error fetching service:', error);
             } finally {
                 setLoading(false);
             }
@@ -115,7 +116,7 @@ export default function ServiceFormScreen() {
                 const { requestPushPermissionContextually } = await import('../../../utils/pushNotifications');
                 await requestPushPermissionContextually(session.user.id);
             } catch (e) {
-                console.error('Failed to request push permissions after budget request', e);
+                logger.error('Failed to request push permissions after budget request', e);
             }
 
             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -124,7 +125,7 @@ export default function ServiceFormScreen() {
             router.replace({ pathname: '/orders/chat', params: { orderId: orderData.id } });
 
         } catch (error) {
-            console.error('Submit Error:', error);
+            logger.error('Submit Error:', error);
             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
             Alert.alert("Erro", "Não foi possível enviar sua solicitação. Tente novamente.");
             setSubmitting(false);

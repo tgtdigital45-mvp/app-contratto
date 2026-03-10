@@ -6,6 +6,7 @@ import { useRouter } from 'expo-router';
 import { useAuth } from '../../contexts/AuthContext';
 import { supabase } from '../../utils/supabase';
 import { Colors, BorderRadius, Shadows } from '../../utils/theme';
+import { logger } from '../../utils/logger';
 
 type OrderFinance = {
     id: string;
@@ -68,7 +69,7 @@ export default function FinancialScreen() {
                 setTotalValue(sum);
 
             } catch (error) {
-                console.error('Error fetching financials:', error);
+                logger.error('Error fetching financials:', error);
             } finally {
                 setLoading(false);
             }

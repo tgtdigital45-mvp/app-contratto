@@ -13,6 +13,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Colors, BorderRadius, Spacing } from '../../utils/theme';
+import * as WebBrowser from 'expo-web-browser';
+import { LEGAL_URLS } from '../../utils/version';
 
 const { width, height } = Dimensions.get('window');
 
@@ -53,6 +55,9 @@ export default function IntroScreen() {
             router.replace('/(auth)/login');
         }
     };
+
+    const handleOpenPrivacy = () => WebBrowser.openBrowserAsync(LEGAL_URLS.PRIVACY_POLICY);
+    const handleOpenTerms = () => WebBrowser.openBrowserAsync(LEGAL_URLS.TERMS_OF_USE);
 
     const onViewableItemsChanged = useRef(({ viewableItems }: any) => {
         if (viewableItems.length > 0) {
@@ -105,6 +110,26 @@ export default function IntroScreen() {
                         {currentIndex === SLIDES.length - 1 ? 'Começar' : 'Continuar'}
                     </Text>
                 </TouchableOpacity>
+
+                <TouchableOpacity
+                    style={styles.skipButton}
+                    onPress={async () => {
+                        await AsyncStorage.setItem('HAS_SEEN_INTRO', 'true');
+                        router.replace('/(tabs)/browse');
+                    }}
+                >
+                    <Text style={styles.skipButtonText}>Explorar sem entrar</Text>
+                </TouchableOpacity>
+
+                <View style={styles.legalLinks}>
+                    <TouchableOpacity onPress={handleOpenTerms}>
+                        <Text style={styles.legalText}>Termos de Uso</Text>
+                    </TouchableOpacity>
+                    <Text style={styles.legalDivider}> • </Text>
+                    <TouchableOpacity onPress={handleOpenPrivacy}>
+                        <Text style={styles.legalText}>Privacidade</Text>
+                    </TouchableOpacity>
+                </View>
             </SafeAreaView>
         </View>
     );
@@ -193,5 +218,31 @@ const styles = StyleSheet.create({
         color: Colors.brand,
         fontSize: 16,
         fontWeight: '800',
+    },
+    skipButton: {
+        marginTop: Spacing.sm,
+        paddingVertical: Spacing.sm,
+        alignItems: 'center',
+    },
+    skipButtonText: {
+        color: 'rgba(255,255,255,0.8)',
+        fontSize: 14,
+        fontWeight: '600',
+    },
+    legalLinks: {
+        flexDirection: 'row',
+        justifyContent: 'center',
+        paddingTop: Spacing.md,
+        opacity: 0.6,
+    },
+    legalText: {
+        color: Colors.white,
+        fontSize: 10,
+        fontWeight: '600',
+        textDecorationLine: 'underline',
+    },
+    legalDivider: {
+        color: Colors.white,
+        fontSize: 10,
     },
 });

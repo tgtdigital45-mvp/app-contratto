@@ -9,6 +9,7 @@ import * as Haptics from 'expo-haptics';
 import { Colors, Spacing, BorderRadius, Typography, Shadows, AnimationConfig } from '../../../utils/theme';
 import { Skeleton } from '../../../components/ui/SkeletonLoader';
 import FadeInView from '../../../components/ui/FadeInView';
+import { logger } from '../../../utils/logger';
 
 type Service = {
     id: string;
@@ -46,7 +47,7 @@ export default function CheckoutScreen() {
                 if (svcError) throw svcError;
                 setService(svcData as unknown as Service);
             } catch (error) {
-                console.error('Error fetching data:', error);
+                logger.error('Error fetching data:', error);
             } finally {
                 setLoading(false);
             }
@@ -86,7 +87,7 @@ export default function CheckoutScreen() {
                 const { requestPushPermissionContextually } = await import('../../../utils/pushNotifications');
                 await requestPushPermissionContextually(session.user.id);
             } catch (e) {
-                console.error('Failed to request push permissions after booking', e);
+                logger.error('Failed to request push permissions after booking', e);
             }
 
             Alert.alert(
@@ -95,7 +96,7 @@ export default function CheckoutScreen() {
                 [{ text: "OK", onPress: () => router.replace('/(tabs)/orders') }]
             );
         } catch (error) {
-            console.error('Booking Error:', error);
+            logger.error('Booking Error:', error);
             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
             Alert.alert("Ops!", "Não conseguimos concluir seu agendamento no momento. Tente novamente.");
             setIsSubmitting(false);

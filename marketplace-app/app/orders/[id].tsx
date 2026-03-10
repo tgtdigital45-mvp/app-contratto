@@ -8,6 +8,7 @@ import * as Haptics from 'expo-haptics';
 import { useAuth } from '../../contexts/AuthContext';
 import { Colors, Spacing, BorderRadius, Shadows, Typography } from '../../utils/theme';
 import { Skeleton } from '../../components/ui/SkeletonLoader';
+import { logger } from '../../utils/logger';
 
 type OrderDetail = {
     id: string;
@@ -68,7 +69,7 @@ export default function OrderDetailScreen() {
             if (error) throw error;
             setOrder(data as any);
         } catch (error) {
-            console.error('Error fetching order details:', error);
+            logger.error('Error fetching order details:', error);
             Alert.alert('Erro', 'Não foi possível carregar os detalhes do pedido.');
         } finally {
             setLoading(false);
@@ -90,7 +91,7 @@ export default function OrderDetailScreen() {
             });
 
             if (error) {
-                console.error("Supabase edge function error:", error);
+                logger.error("Supabase edge function error:", error);
                 throw error;
             }
 
@@ -102,7 +103,7 @@ export default function OrderDetailScreen() {
             setCancelModalVisible(false);
             fetchOrderDetails(); // Recarrega os dados com o novo status
         } catch (error: any) {
-            console.error('Error canceling order:', error);
+            logger.error('Error canceling order:', error);
             let errorMessage = 'Não foi possível cancelar o pedido. Tente novamente mais tarde.';
             if (error.message && error.message.includes('Acesso negado')) {
                 errorMessage = error.message;
@@ -152,7 +153,7 @@ export default function OrderDetailScreen() {
                             Alert.alert('Sucesso', successMessages[newStatus]);
                             fetchOrderDetails();
                         } catch (error) {
-                            console.error('Error updating status:', error);
+                            logger.error('Error updating status:', error);
                             Alert.alert('Erro', 'Não foi possível atualizar o status do pedido.');
                         } finally {
                             setIsUpdatingStatus(false);
@@ -244,7 +245,7 @@ export default function OrderDetailScreen() {
                         <TouchableOpacity
                             style={[styles.row, { marginTop: 12 }]}
                             onPress={() => {
-                                console.log(order.id);
+                                logger.log(order.id);
                                 Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
                                 router.push(`/orders/chat?orderId=${order.id}`);
                             }}

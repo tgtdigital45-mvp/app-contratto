@@ -9,6 +9,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { Colors, Spacing, BorderRadius, Typography, Shadows } from '../../utils/theme';
 import { Skeleton } from '../../components/ui/SkeletonLoader';
 import FadeInView from '../../components/ui/FadeInView';
+import { logger } from '../../utils/logger';
 
 export default function StripeOnboardingScreen() {
     const router = useRouter();
@@ -49,7 +50,7 @@ export default function StripeOnboardingScreen() {
                 await Linking.openURL(data.url);
             }
         } catch (err: any) {
-            console.error(err);
+            logger.error(err);
             Alert.alert('Erro', 'Não foi possível iniciar a conexão com o Stripe.');
         } finally {
             setConnecting(false);

@@ -11,6 +11,7 @@ import { Skeleton } from '../../components/ui/SkeletonLoader';
 import FadeInView from '../../components/ui/FadeInView';
 import EmptyState from '../../components/ui/EmptyState';
 import * as Haptics from 'expo-haptics';
+import { logger } from '../../utils/logger';
 
 export default function StorefrontScreen() {
     const router = useRouter();
@@ -45,7 +46,7 @@ export default function StorefrontScreen() {
                 setPortfolio(data.portfolio || []);
             }
         } catch (e) {
-            console.error('Fetch Storefront Error:', e);
+            logger.error('Fetch Storefront Error:', e);
             setError(true);
         } finally {
             setLoading(false);
@@ -103,7 +104,7 @@ export default function StorefrontScreen() {
 
                 Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
             } catch (e) {
-                console.error(e);
+                logger.error(e);
                 Alert.alert('Erro', 'Erro ao carregar imagem.');
             } finally {
                 setSaving(false);
@@ -121,7 +122,7 @@ export default function StorefrontScreen() {
         try {
             await supabase.from('companies').update({ portfolio: newPortfolio }).eq('id', company.id);
         } catch (e) {
-            console.error(e);
+            logger.error(e);
         }
     };
 
@@ -138,7 +139,7 @@ export default function StorefrontScreen() {
             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
             Alert.alert('Sucesso', 'Perfil da vitrine atualizado!');
         } catch (e) {
-            console.error(e);
+            logger.error(e);
             Alert.alert('Erro', 'Erro ao salvar alterações.');
         } finally {
             setSaving(false);

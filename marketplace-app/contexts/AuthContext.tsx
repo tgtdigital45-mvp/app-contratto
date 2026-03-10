@@ -3,15 +3,10 @@ import { Session, User } from '@supabase/supabase-js';
 import { supabase } from '../utils/supabase';
 import { registerForPushNotificationsAsync, setupNotificationListeners, unregisterPushToken } from '../utils/pushNotifications';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import type { Profile } from '../types';
+import { logger } from '../utils/logger';
 
-export type Profile = {
-    id: string;
-    first_name: string | null;
-    last_name: string | null;
-    phone: string | null;
-    avatar_url: string | null;
-    role: 'customer' | 'provider' | null;
-};
+export type { Profile };
 
 type AuthContextType = {
     session: Session | null;
@@ -49,7 +44,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
                 if (data) return data;
 
                 if (error && error.code !== 'PGRST116') {
-                    console.error('Error fetching profile:', error);
+                    logger.error('Error fetching profile:', error);
                     return null;
                 }
 
@@ -58,7 +53,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
             }
             return null;
         } catch (error) {
-            console.error('Error in fetchProfile:', error);
+            logger.error('Error in fetchProfile:', error);
             return null;
         }
     };
@@ -105,7 +100,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
                     }
                 }
             } catch (error) {
-                console.warn('Erro ao carregar sessão inicial:', error);
+                logger.warn('Erro ao carregar sessão inicial:', error);
             } finally {
                 if (mounted) setIsLoading(false);
             }

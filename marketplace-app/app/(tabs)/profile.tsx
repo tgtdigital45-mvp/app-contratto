@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { APP_VERSION } from '../../utils/version';
 import {
     View, Text, StyleSheet, TouchableOpacity, ScrollView, Alert,
     ActivityIndicator, Image,
@@ -13,6 +14,7 @@ import { Colors, Spacing, BorderRadius, Typography, Shadows } from '../../utils/
 import FadeInView from '../../components/ui/FadeInView';
 import { Skeleton } from '../../components/ui/SkeletonLoader';
 import * as Haptics from 'expo-haptics';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export default function ProfileScreen() {
     const router = useRouter();
@@ -20,6 +22,7 @@ export default function ProfileScreen() {
 
     const [isSigningOut, setIsSigningOut] = useState(false);
     const [uploadingAvatar, setUploadingAvatar] = useState(false);
+    const [isDeletingAccount, setIsDeletingAccount] = useState(false);
 
     const handlePickAvatar = async () => {
         if (!user) return;
@@ -78,6 +81,62 @@ export default function ProfileScreen() {
                 }
             },
         ]);
+    };
+
+    const handleDeleteAccount = () => {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
+        Alert.alert(
+            'Excluir Conta',
+            'Essa ação é permanente e não pode ser desfeita. Todos os seus dados serão apagados.',
+            [
+                { text: 'Cancelar', style: 'cancel' },
+                {
+                    text: 'Excluir minha conta',
+                    style: 'destructive',
+                    onPress: () => {
+                        Alert.alert(
+                            'Tem certeza?',
+                            'Confirme que deseja excluir permanentemente sua conta.',
+                            [
+                                { text: 'Cancelar', style: 'cancel' },
+                                {
+                                    text: 'Sim, excluir',
+                                    style: 'destructive',
+                                    onPress: async () => {
+                                        setIsDeletingAccount(true);
+                                        try {
+                                            const { data: { session } } = await supabase.auth.getSession();
+                                            if (!session) throw new Error('Sessão inválida.');
+
+                                            const res = await fetch(
+                                                `${process.env.EXPO_PUBLIC_SUPABASE_URL}/functions/v1/delete-account`,
+                                                {
+                                                    method: 'POST',
+                                                    headers: {
+                                                        'Content-Type': 'application/json',
+                                                        Authorization: `Bearer ${session.access_token}`,
+                                                        apikey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || '',
+                                                    },
+                                                }
+                                            );
+
+                                            const body = await res.json();
+                                            if (!res.ok) throw new Error(body.error || 'Falha ao excluir conta.');
+
+                                            await AsyncStorage.removeItem('@user_profile_cache');
+                                            await supabase.auth.signOut();
+                                        } catch (e: any) {
+                                            setIsDeletingAccount(false);
+                                            Alert.alert('Erro', e.message || 'Não foi possível excluir sua conta. Tente novamente.');
+                                        }
+                                    },
+                                },
+                            ]
+                        );
+                    },
+                },
+            ]
+        );
     };
 
     const navigateTo = (path: string) => {
@@ -192,15 +251,45 @@ export default function ProfileScreen() {
                     </View>
                 </FadeInView>
 
+                {profile?.role === 'admin' || user?.email === 'admin@contratto.app' ? (
+                    <FadeInView delay={350} translateY={10}>
+                        <View style={styles.section}>
+                            <Text style={styles.sectionTitle}>Administração</Text>
+                            <View style={styles.card}>
+                                {renderMenuItem('shield-checkmark-outline', 'Moderação', 'Gerenciar denúncias e usuários', () => navigateTo('/admin/moderation'), Colors.error)}
+                            </View>
+                        </View>
+                    </FadeInView>
+                ) : null}
+
                 <FadeInView delay={400} translateY={10}>
                     <View style={styles.section}>
-                        <TouchableOpacity style={styles.logoutBtn} onPress={handleSignOut} disabled={isSigningOut}>
+                        <TouchableOpacity style={styles.logoutBtn} onPress={handleSignOut} disabled={isSigningOut || isDeletingAccount}>
                             {isSigningOut ? (
                                 <ActivityIndicator color={Colors.error} />
                             ) : (
                                 <>
                                     <Ionicons name="log-out-outline" size={20} color={Colors.error} />
                                     <Text style={styles.logoutText}>Encerrar Sessão</Text>
+                                </>
+                            )}
+                        </TouchableOpacity>
+                    </View>
+                </FadeInView>
+
+                <FadeInView delay={450} translateY={10}>
+                    <View style={styles.section}>
+                        <TouchableOpacity
+                            style={styles.deleteAccountBtn}
+                            onPress={handleDeleteAccount}
+                            disabled={isSigningOut || isDeletingAccount}
+                        >
+                            {isDeletingAccount ? (
+                                <ActivityIndicator color={Colors.textTertiary} />
+                            ) : (
+                                <>
+                                    <Ionicons name="trash-outline" size={18} color={Colors.textTertiary} />
+                                    <Text style={styles.deleteAccountText}>Excluir minha conta</Text>
                                 </>
                             )}
                         </TouchableOpacity>
@@ -214,10 +303,12 @@ export default function ProfileScreen() {
                 <View style={{ height: 100 }} />
             </ScrollView>
 
-            {isSigningOut && (
+            {(isSigningOut || isDeletingAccount) && (
                 <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(255,255,255,0.85)', justifyContent: 'center', alignItems: 'center', zIndex: 1000 }]}>
                     <ActivityIndicator size="large" color={Colors.primary} />
-                    <Text style={{ marginTop: 16, fontWeight: '800', color: Colors.text, fontSize: 16 }}>Encerrando sessão...</Text>
+                    <Text style={{ marginTop: 16, fontWeight: '800', color: Colors.text, fontSize: 16 }}>
+                        {isDeletingAccount ? 'Excluindo conta...' : 'Encerrando sessão...'}
+                    </Text>
                 </View>
             )}
         </SafeAreaView>
@@ -280,6 +371,12 @@ const styles = StyleSheet.create({
         borderRadius: 20, borderWidth: 1, borderColor: '#FFE4E4', gap: 10,
     },
     logoutText: { color: Colors.error, fontSize: 15, fontWeight: '800' },
+
+    deleteAccountBtn: {
+        flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
+        paddingVertical: 14, gap: 8,
+    },
+    deleteAccountText: { color: Colors.textTertiary, fontSize: 13, fontWeight: '600' },
 
     footer: { alignItems: 'center', marginTop: Spacing.md },
     versionText: { ...Typography.caption, color: Colors.textTertiary, fontWeight: '700' },

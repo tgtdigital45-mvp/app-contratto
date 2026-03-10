@@ -7,6 +7,7 @@ import { supabase } from '../../utils/supabase';
 import { useAuth } from '../../contexts/AuthContext';
 import * as Haptics from 'expo-haptics';
 import { Colors, BorderRadius, Shadows } from '../../utils/theme';
+import { logger } from '../../utils/logger';
 
 type FavoriteCompany = {
     id: string;
@@ -41,7 +42,7 @@ export default function FavoritesScreen() {
             if (error) throw error;
             setFavorites((data as unknown as FavoriteCompany[]) || []);
         } catch (error) {
-            console.error('Error fetching favorites:', error);
+            logger.error('Error fetching favorites:', error);
         } finally {
             setLoading(false);
         }
@@ -58,7 +59,7 @@ export default function FavoritesScreen() {
             if (error) throw error;
             setFavorites(prev => prev.filter(f => f.id !== favId));
         } catch (error) {
-            console.error('Error removing fav:', error);
+            logger.error('Error removing fav:', error);
         }
     };
 

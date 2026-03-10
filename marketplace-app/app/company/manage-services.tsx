@@ -11,6 +11,7 @@ import { Skeleton } from '../../components/ui/SkeletonLoader';
 import FadeInView from '../../components/ui/FadeInView';
 import EmptyState from '../../components/ui/EmptyState';
 import { z } from 'zod';
+import { logger } from '../../utils/logger';
 
 type Service = {
     id: string;
@@ -61,7 +62,7 @@ export default function ManageServicesScreen() {
             if (servError) throw servError;
             if (data) setServices(data as Service[]);
         } catch (e) {
-            console.error('Fetch Services Error:', e);
+            logger.error('Fetch Services Error:', e);
             setError(true);
         } finally {
             setLoading(false);
@@ -151,7 +152,7 @@ export default function ManageServicesScreen() {
             setShowModal(false);
             fetchServices();
         } catch (e) {
-            console.error(e);
+            logger.error(e);
             Alert.alert('Erro', 'Ocorreu um erro ao salvar o serviço.');
         } finally {
             setSaving(false);

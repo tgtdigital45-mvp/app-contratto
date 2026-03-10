@@ -12,6 +12,7 @@ import { Skeleton, SkeletonOrderCard } from '../../components/ui/SkeletonLoader'
 import FadeInView from '../../components/ui/FadeInView';
 import EmptyState from '../../components/ui/EmptyState';
 import * as Haptics from 'expo-haptics';
+import { logger } from '../../utils/logger';
 
 type ServiceOrder = {
     id: string;
@@ -106,7 +107,7 @@ export default function OrdersScreen() {
             setPage(pageRef.current);
 
         } catch (e) {
-            console.error('Error fetching orders:', e);
+            logger.error('Error fetching orders:', e);
             setError(true);
         } finally {
             setIsLoading(false);

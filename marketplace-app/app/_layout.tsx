@@ -1,13 +1,20 @@
 import { useEffect, useState } from 'react';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { AuthProvider, useAuth } from '../contexts/AuthContext';
-import { View, ActivityIndicator, Text, Animated, StyleSheet } from 'react-native';
+import { View, ActivityIndicator, Text, Animated, StyleSheet, Platform } from 'react-native';
 import { StripeProvider } from '@stripe/stripe-react-native';
 import { STRIPE_PUBLISHABLE_KEY } from '../utils/stripe';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Colors } from '../utils/theme';
 import { AppState, AppStateStatus } from 'react-native';
 import * as Notifications from 'expo-notifications';
+import { ErrorBoundary } from '../components/ErrorBoundary';
+import { requestTrackingPermissionsAsync } from 'expo-tracking-transparency';
+import { logger } from '../utils/logger';
+import { initSentry } from '../utils/sentry';
+
+// Initialize Sentry early
+initSentry();
 
 function SplashScreenAnimation({ onFinish }: { onFinish: () => void }) {
     const [fadeAnim] = useState(new Animated.Value(1));
@@ -54,12 +61,26 @@ function RootLayoutNav() {
         const inAuthGroup = segments[0] === '(auth)';
         const inOnboarding = segments.includes('onboarding');
         const inIntro = segments.includes('intro');
+        const isBrowse = segments.includes('browse');
+        const isCompanyDetails = segments[0] === 'company';
+        const isTabs = segments[0] === '(tabs)';
 
         if (!session) {
+            // Permitir acesso a browse e detalhes da empresa sem login
+            if (isBrowse || isCompanyDetails) return;
+
             if (!hasSeenIntro && !inIntro) {
                 router.replace('/(auth)/intro');
             } else if (hasSeenIntro && !inAuthGroup) {
-                router.replace('/(auth)/login');
+                // Se já viu a intro mas não está logado, redireciona para login
+                // apenas se tentar acessar áreas protegidas (ex: favoritos, notificações, pedidos)
+                // Se estiver no modo visitante, permite Tabs e Browse, mas protege Orders/Admin/Profile-Settings
+                const isTabs = segments[0] === '(tabs)';
+                const isBrowse = isTabs && segments.length > 1 && (segments[1] === 'index' || segments[1] === 'browse');
+
+                if (!isBrowse) {
+                    router.replace('/(auth)/login');
+                }
             }
         } else if (session) {
             if (!profile) return;
@@ -86,6 +107,14 @@ function RootLayoutNav() {
         return () => {
             subscription.remove();
         };
+    }, []);
+
+    useEffect(() => {
+        if (Platform.OS === 'ios') {
+            requestTrackingPermissionsAsync().catch(err =>
+                logger.warn('Failed to request tracking permissions', err)
+            );
+        }
     }, []);
 
     return (
@@ -117,14 +146,16 @@ function RootLayoutNav() {
 
 export default function RootLayout() {
     return (
-        <StripeProvider
-            publishableKey={STRIPE_PUBLISHABLE_KEY}
-            merchantIdentifier="merchant.com.contratto"
-        >
-            <AuthProvider>
-                <RootLayoutNav />
-            </AuthProvider>
-        </StripeProvider>
+        <ErrorBoundary>
+            <StripeProvider
+                publishableKey={STRIPE_PUBLISHABLE_KEY}
+                merchantIdentifier="merchant.com.contratto"
+            >
+                <AuthProvider>
+                    <RootLayoutNav />
+                </AuthProvider>
+            </StripeProvider>
+        </ErrorBoundary>
     );
 }
 

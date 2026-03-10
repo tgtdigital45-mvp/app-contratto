@@ -1,9 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { View, StyleSheet } from 'react-native';
 import { useAuth } from '../../contexts/AuthContext';
-import { supabase } from '../../utils/supabase';
 import { Colors } from '../../utils/theme';
 import { Skeleton } from '../../components/ui/SkeletonLoader';
+import { useCompany } from '../../hooks/useCompany';
 
 import CustomerHome from '../components/home/CustomerHome';
 import ProviderDashboard from '../components/home/ProviderDashboard';
@@ -11,36 +11,9 @@ import ProviderOnboarding from '../components/home/ProviderOnboarding';
 
 export default function HomeScreen() {
     const { user, profile } = useAuth();
-    const [company, setCompany] = useState<any>(null);
-    const [isLoadingCompany, setIsLoadingCompany] = useState(true);
-
-    const checkCompany = async () => {
-        if (!user) return;
-        try {
-            const { data, error } = await supabase
-                .from('companies')
-                .select('*')
-                .eq('owner_id', user.id)
-                .single();
-
-            if (error && error.code !== 'PGRST116') {
-                console.error('Error fetching company:', error);
-            }
-            setCompany(data);
-        } catch (error) {
-            console.error(error);
-        } finally {
-            setIsLoadingCompany(false);
-        }
-    };
-
-    useEffect(() => {
-        if (profile?.role === 'provider') {
-            checkCompany();
-        } else {
-            setIsLoadingCompany(false);
-        }
-    }, [profile]);
+    const { company, isLoading: isLoadingCompany, refresh: refreshCompany } = useCompany(
+        profile?.role === 'provider' ? user?.id : undefined
+    );
 
     if (!profile || isLoadingCompany) {
         return (
@@ -69,7 +42,7 @@ export default function HomeScreen() {
     }
 
     if (profile.role === 'provider' && !company) {
-        return <ProviderOnboarding userId={user!.id} onComplete={checkCompany} />;
+        return <ProviderOnboarding userId={user!.id} onComplete={refreshCompany} />;
     }
 
     if (profile.role === 'provider' && company) {

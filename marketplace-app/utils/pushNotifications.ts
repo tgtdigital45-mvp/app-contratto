@@ -4,6 +4,7 @@ import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from './supabase';
+import { logger } from '../utils/logger';
 
 // Configure notification behavior
 Notifications.setNotificationHandler({
@@ -21,7 +22,7 @@ Notifications.setNotificationHandler({
  */
 export async function registerForPushNotificationsAsync(userId: string): Promise<string | null> {
     if (!Device.isDevice) {
-        console.warn('Push notifications require a physical device.');
+        logger.warn('Push notifications require a physical device.');
         return null;
     }
 
@@ -35,7 +36,7 @@ export async function registerForPushNotificationsAsync(userId: string): Promise
     }
 
     if (finalStatus !== 'granted') {
-        console.warn('Push notification permission not granted.');
+        logger.warn('Push notification permission not granted.');
         return null;
     }
 
@@ -49,14 +50,14 @@ export async function registerForPushNotificationsAsync(userId: string): Promise
             const msg = !projectId
                 ? 'projectId não encontrado no app.json.'
                 : 'Substitua "YOUR_PROJECT_ID" pelo seu Expo Project ID real no app.json.';
-            console.warn(`⚠️ Push Notifications: ${msg} Notificações desativadas.`);
+            logger.warn(`⚠️ Push Notifications: ${msg} Notificações desativadas.`);
             return null;
         }
 
         // Verifica se o ID tem formato de UUID básico antes de tentar
         const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(projectId);
         if (!isUuid) {
-            console.warn('⚠️ Push Notifications: projectId no app.json não é um UUID válido.');
+            logger.warn('⚠️ Push Notifications: projectId no app.json não é um UUID válido.');
             return null;
         }
 
@@ -87,13 +88,13 @@ export async function registerForPushNotificationsAsync(userId: string): Promise
         );
 
         if (upsertError) {
-            console.error('Error saving push token:', upsertError);
+            logger.error('Error saving push token:', upsertError);
             return null;
         }
 
         return token;
     } catch (e) {
-        console.error('Error getting Expo push token:', e);
+        logger.error('Error getting Expo push token:', e);
         return null;
     }
 }
@@ -118,7 +119,7 @@ export async function unregisterPushToken(userId: string): Promise<void> {
             .eq('user_id', userId)
             .eq('token', tokenData.data);
     } catch (e) {
-        console.warn('Failed to unregister push token:', e);
+        logger.warn('Failed to unregister push token:', e);
     }
 }
 
@@ -169,7 +170,7 @@ export async function requestPushPermissionContextually(userId: string): Promise
             const diffInDays = (now.getTime() - deniedDate.getTime()) / (1000 * 3600 * 24);
 
             if (diffInDays < 7) {
-                console.log(`Push permission request skipped: in 7-day cooldown (${Math.round(diffInDays)} dias passados)`);
+                logger.log(`Push permission request skipped: in 7-day cooldown (${Math.round(diffInDays)} dias passados)`);
                 return null;
             } else {
                 // Cooldown expired, we can ask again
@@ -181,7 +182,7 @@ export async function requestPushPermissionContextually(userId: string): Promise
         const { status } = await Notifications.requestPermissionsAsync();
 
         if (status !== 'granted') {
-            console.log('Push permission denied by user. Starting 7-day cooldown.');
+            logger.log('Push permission denied by user. Starting 7-day cooldown.');
             await AsyncStorage.setItem(PUSH_PERMISSION_DENIED_KEY, new Date().toISOString());
             return null;
         }
@@ -189,7 +190,7 @@ export async function requestPushPermissionContextually(userId: string): Promise
         // 4. Granted! Register token.
         return registerForPushNotificationsAsync(userId);
     } catch (error) {
-        console.error('Error in requestPushPermissionContextually:', error);
+        logger.error('Error in requestPushPermissionContextually:', error);
         return null;
     }
 }

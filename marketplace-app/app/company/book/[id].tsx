@@ -9,6 +9,7 @@ import { Colors, Spacing, BorderRadius, Typography, Shadows, AnimationConfig } f
 import { Skeleton } from '../../../components/ui/SkeletonLoader';
 import FadeInView from '../../../components/ui/FadeInView';
 import { useAuth } from '../../../contexts/AuthContext';
+import { logger } from '../../../utils/logger';
 
 type Service = {
     id: string;
@@ -48,7 +49,7 @@ export default function BookServiceScreen() {
                 if (error) throw error;
                 setService(data as unknown as Service);
             } catch (error) {
-                console.error('Error fetching service:', error);
+                logger.error('Error fetching service:', error);
             } finally {
                 setLoading(false);
             }
@@ -72,7 +73,7 @@ export default function BookServiceScreen() {
                     setSelectedAddress(data.find(d => d.is_default) || data[0]);
                 }
             } catch (err) {
-                console.error('Error fetching addresses:', err);
+                logger.error('Error fetching addresses:', err);
             }
         }
         fetchAddresses();

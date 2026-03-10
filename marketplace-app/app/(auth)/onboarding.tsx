@@ -5,6 +5,7 @@ import { supabase } from '../../utils/supabase';
 import { useAuth } from '../../contexts/AuthContext';
 import { Colors, Spacing, BorderRadius, Shadows } from '../../utils/theme';
 import * as Haptics from 'expo-haptics';
+import { logger } from '../../utils/logger';
 
 export default function OnboardingScreen() {
     const router = useRouter();
@@ -28,7 +29,7 @@ export default function OnboardingScreen() {
                 .eq('id', user.id);
 
             if (error) {
-                console.error('Erro ao atualizar o perfil:', error);
+                logger.error('Erro ao atualizar o perfil:', error);
                 setErrorMsg('Ocorreu um erro ao salvar a preferência. Tente novamente.');
                 setLoading(false);
                 setSelectedRole(null);

@@ -10,6 +10,7 @@ import { supabase } from '../../utils/supabase';
 import { useAuth } from '../../contexts/AuthContext';
 import * as Haptics from 'expo-haptics';
 import { Colors, BorderRadius, Shadows } from '../../utils/theme';
+import { logger } from '../../utils/logger';
 
 export default function ReviewScreen() {
     const router = useRouter();
@@ -59,11 +60,11 @@ export default function ReviewScreen() {
             } else {
                 Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
                 Alert.alert('Obrigado!', 'Sua avaliação foi enviada.', [
-                    { text: 'OK', onPress: () => router.back() }
+                    { text: 'OK', onPress: () => router.replace('/(tabs)/orders') }
                 ]);
             }
         } catch (e) {
-            console.error(e);
+            logger.error(e);
             Alert.alert('Erro', 'Não foi possível enviar a avaliação.');
         } finally {
             setSubmitting(false);

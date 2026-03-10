@@ -19,7 +19,9 @@ import { Colors, BorderRadius, Spacing, Shadows } from '../../utils/theme';
 import { Ionicons } from '@expo/vector-icons';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
+import * as AppleAuthentication from 'expo-apple-authentication';
 import PasswordInput from '../../components/ui/PasswordInput';
+import { LEGAL_URLS } from '../../utils/version';
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -82,7 +84,7 @@ export default function LoginScreen() {
     async function signInWithGoogle() {
         setLoading(true);
         try {
-            const { data, error } = await supabase.auth.signInWithOAuth({
+            const { error } = await supabase.auth.signInWithOAuth({
                 provider: 'google',
                 options: {
                     redirectTo: Linking.createURL('/(tabs)'),
@@ -91,9 +93,35 @@ export default function LoginScreen() {
             });
 
             if (error) throw error;
-        } catch (e: any) {
+        } catch {
             Alert.alert('Erro', 'Não foi possível entrar com o Google.');
-            console.error(e);
+        } finally {
+            setLoading(false);
+        }
+    }
+
+    async function signInWithApple() {
+        setLoading(true);
+        try {
+            const credential = await AppleAuthentication.signInAsync({
+                requestedScopes: [
+                    AppleAuthentication.AppleAuthenticationScope.FULL_NAME,
+                    AppleAuthentication.AppleAuthenticationScope.EMAIL,
+                ],
+            });
+
+            if (!credential.identityToken) throw new Error('Token Apple inválido.');
+
+            const { error } = await supabase.auth.signInWithIdToken({
+                provider: 'apple',
+                token: credential.identityToken,
+            });
+
+            if (error) throw error;
+        } catch (e: any) {
+            if (e.code !== 'ERR_REQUEST_CANCELED') {
+                Alert.alert('Erro', 'Não foi possível entrar com o Apple ID.');
+            }
         } finally {
             setLoading(false);
         }
@@ -169,6 +197,15 @@ export default function LoginScreen() {
                             <TouchableOpacity style={styles.socialBtn} onPress={signInWithGoogle}>
                                 <Ionicons name="logo-google" size={24} color="#EA4335" />
                             </TouchableOpacity>
+                            {Platform.OS === 'ios' && (
+                                <AppleAuthentication.AppleAuthenticationButton
+                                    buttonType={AppleAuthentication.AppleAuthenticationButtonType.SIGN_IN}
+                                    buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
+                                    cornerRadius={30}
+                                    style={styles.appleBtn}
+                                    onPress={signInWithApple}
+                                />
+                            )}
                         </View>
                     </View>
 
@@ -177,6 +214,15 @@ export default function LoginScreen() {
                         <TouchableOpacity onPress={() => router.push('/(auth)/signup')}>
                             <Text style={styles.registerLink}>Cadastre-se</Text>
                         </TouchableOpacity>
+                    </View>
+
+                    <View style={styles.legalNotice}>
+                        <Text style={styles.legalNoticeText}>
+                            Ao entrar, você concorda com nossos{' '}
+                            <Text style={styles.legalLink} onPress={() => WebBrowser.openBrowserAsync(LEGAL_URLS.TERMS_OF_USE)}>Termos</Text>
+                            {' '}e{' '}
+                            <Text style={styles.legalLink} onPress={() => WebBrowser.openBrowserAsync(LEGAL_URLS.PRIVACY_POLICY)}>Privacidade</Text>.
+                        </Text>
                     </View>
                 </SafeAreaView>
             </TouchableWithoutFeedback>
@@ -284,6 +330,10 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         backgroundColor: Colors.white,
     },
+    appleBtn: {
+        width: 60,
+        height: 60,
+    },
     registerContainer: {
         flexDirection: 'row',
         justifyContent: 'center',
@@ -301,5 +351,21 @@ const styles = StyleSheet.create({
         color: Colors.brand,
         fontSize: 15,
         fontWeight: '800',
+    },
+    legalNotice: {
+        position: 'absolute',
+        bottom: 15,
+        left: 0,
+        right: 0,
+        alignItems: 'center',
+    },
+    legalNoticeText: {
+        fontSize: 11,
+        color: Colors.textTertiary,
+        textAlign: 'center',
+    },
+    legalLink: {
+        fontWeight: '700',
+        textDecorationLine: 'underline',
     },
 });

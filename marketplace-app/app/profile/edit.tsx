@@ -10,6 +10,7 @@ import { Colors, BorderRadius, Typography, Shadows } from '../../utils/theme';
 import { formatCPFCNPJ, isValidDocument, formatPhone } from '../../utils/validators';
 import { Skeleton } from '../../components/ui/SkeletonLoader';
 import FadeInView from '../../components/ui/FadeInView';
+import { logger } from '../../utils/logger';
 
 type ProfileData = {
     first_name: string;
@@ -69,7 +70,7 @@ export default function EditProfileScreen() {
                     });
                 }
             } catch (e) {
-                console.error('Error fetching profile:', e);
+                logger.error('Error fetching profile:', e);
             } finally {
                 setLoading(false);
             }
@@ -121,7 +122,7 @@ export default function EditProfileScreen() {
             Alert.alert('Sucesso', 'Perfil atualizado com sucesso!');
             router.back();
         } catch (e: any) {
-            console.error('Error saving profile:', e);
+            logger.error('Error saving profile:', e);
             Alert.alert('Erro', e.message || 'Não foi possível salvar o perfil.');
         } finally {
             setSaving(false);

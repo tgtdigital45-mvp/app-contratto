@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, Dimensions, TextInput, FlatList } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, Dimensions, TextInput, FlatList, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '../../utils/supabase';
@@ -10,6 +10,8 @@ import { SkeletonCard } from '../../components/ui/SkeletonLoader';
 import FadeInView from '../../components/ui/FadeInView';
 import EmptyState from '../../components/ui/EmptyState';
 import { searchCompanies, getRecentSearches, addRecentSearch, removeRecentSearch, clearRecentSearches, type SearchResult } from '../../utils/search';
+import { logger } from '../../utils/logger';
+import { Modal, TouchableWithoutFeedback } from 'react-native';
 
 const { width } = Dimensions.get('window');
 
@@ -27,6 +29,9 @@ export default function BrowseScreen() {
     const [error, setError] = useState(false);
     const [recentSearches, setRecentSearches] = useState<string[]>([]);
     const [showRecent, setShowRecent] = useState(false);
+    const [isFilterModalVisible, setIsFilterModalVisible] = useState(false);
+    const [selectedCity, setSelectedCity] = useState<string | null>(null);
+    const [availableCities, setAvailableCities] = useState<string[]>([]);
     const router = useRouter();
 
     const fetchCategories = useCallback(async () => {
@@ -34,7 +39,15 @@ export default function BrowseScreen() {
         if (data) setCategories(data);
     }, []);
 
-    const fetchCompanies = useCallback(async (categoryId: string | null, search: string) => {
+    const fetchCities = useCallback(async () => {
+        const { data } = await supabase.from('companies').select('address_city').not('address_city', 'is', null);
+        if (data) {
+            const uniqueCities = Array.from(new Set(data.map(item => item.address_city))).sort();
+            setAvailableCities(uniqueCities);
+        }
+    }, []);
+
+    const fetchCompanies = useCallback(async (categoryId: string | null, search: string, city: string | null) => {
         setIsLoading(true);
         setError(false);
         try {
@@ -42,18 +55,23 @@ export default function BrowseScreen() {
                 // Usa busca FTS otimizada
                 const results = await searchCompanies(search, {
                     categoryId,
+                    city,
                     limit: 30,
                 });
                 setCompanies(results);
             } else {
                 // Sem busca textual, usa query direta
                 let query = supabase.from('companies').select(`
-                    id, business_name, bio, logo_url, cover_url, address_city, address_state,
+                    id, business_name, bio, logo_url, cover_url, address_city, address_state, rating,
                     services(category_id)
-                `);
+                `, { count: 'exact' });
 
                 if (categoryId) {
                     query = query.eq('services.category_id', categoryId);
+                }
+
+                if (city) {
+                    query = query.eq('address_city', city);
                 }
 
                 const { data, error } = await query.limit(30);
@@ -63,7 +81,7 @@ export default function BrowseScreen() {
                 setCompanies(unique);
             }
         } catch (e) {
-            console.error(e);
+            logger.error(e);
             setError(true);
         } finally {
             setIsLoading(false);
@@ -79,10 +97,10 @@ export default function BrowseScreen() {
     // Debounce da busca
     useEffect(() => {
         const timeout = setTimeout(() => {
-            fetchCompanies(selectedCategory, searchQuery);
+            fetchCompanies(selectedCategory, searchQuery, selectedCity);
         }, 400);
         return () => clearTimeout(timeout);
-    }, [selectedCategory, searchQuery, fetchCompanies]);
+    }, [selectedCategory, searchQuery, selectedCity, fetchCompanies]);
 
     const handleCategoryPress = (catId: string | null) => {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -118,26 +136,38 @@ export default function BrowseScreen() {
         <SafeAreaView style={styles.container} edges={['top']}>
             <View style={styles.header}>
                 <Text style={styles.title}>Explorar</Text>
-                <View style={styles.searchBar}>
-                    <Ionicons name="search" size={20} color={Colors.textTertiary} />
-                    <TextInput
-                        style={styles.searchInput}
-                        placeholder="Buscar serviços, empresas..."
-                        value={searchQuery}
-                        onChangeText={(text) => {
-                            setSearchQuery(text);
-                            setShowRecent(text.length === 0);
+                <View style={styles.searchRow}>
+                    <View style={styles.searchBar}>
+                        <Ionicons name="search" size={20} color={Colors.textTertiary} />
+                        <TextInput
+                            style={styles.searchInput}
+                            placeholder="Buscar serviços, empresas..."
+                            value={searchQuery}
+                            onChangeText={(text) => {
+                                setSearchQuery(text);
+                                setShowRecent(text.length === 0);
+                            }}
+                            onFocus={() => setShowRecent(searchQuery.length === 0 && recentSearches.length > 0)}
+                            onSubmitEditing={handleSearchSubmit}
+                            returnKeyType="search"
+                            placeholderTextColor={Colors.textTertiary}
+                        />
+                        {searchQuery.length > 0 && (
+                            <TouchableOpacity onPress={() => { setSearchQuery(''); setShowRecent(false); }}>
+                                <Ionicons name="close-circle" size={18} color={Colors.textTertiary} />
+                            </TouchableOpacity>
+                        )}
+                    </View>
+                    <TouchableOpacity
+                        style={[styles.filterBtn, selectedCity && styles.filterBtnActive]}
+                        onPress={() => {
+                            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                            fetchCities();
+                            setIsFilterModalVisible(true);
                         }}
-                        onFocus={() => setShowRecent(searchQuery.length === 0 && recentSearches.length > 0)}
-                        onSubmitEditing={handleSearchSubmit}
-                        returnKeyType="search"
-                        placeholderTextColor={Colors.textTertiary}
-                    />
-                    {searchQuery.length > 0 && (
-                        <TouchableOpacity onPress={() => { setSearchQuery(''); setShowRecent(false); }}>
-                            <Ionicons name="close-circle" size={18} color={Colors.textTertiary} />
-                        </TouchableOpacity>
-                    )}
+                    >
+                        <Ionicons name="options-outline" size={22} color={selectedCity ? Colors.white : Colors.text} />
+                    </TouchableOpacity>
                 </View>
             </View>
 
@@ -193,7 +223,7 @@ export default function BrowseScreen() {
                     title="Erro de Conexão"
                     subtitle="Não foi possível carregar os dados. Verifique a sua conexão com a internet."
                     actionLabel="Tentar Novamente"
-                    onAction={() => fetchCompanies(selectedCategory, searchQuery)}
+                    onAction={() => fetchCompanies(selectedCategory, searchQuery, selectedCity)}
                 />
             ) : companies.length === 0 ? (
                 <EmptyState
@@ -227,7 +257,7 @@ export default function BrowseScreen() {
                                         <Text style={styles.companyName}>{item.business_name}</Text>
                                         <View style={styles.row}>
                                             <Ionicons name="star" size={12} color={Colors.warning} />
-                                            <Text style={styles.ratingText}>4.9</Text>
+                                            <Text style={styles.ratingText}>{item.rating?.toFixed(1) || 'New'}</Text>
                                             <Text style={styles.locationText}>• {item.address_city}</Text>
                                         </View>
                                     </View>
@@ -241,6 +271,66 @@ export default function BrowseScreen() {
                     ListFooterComponent={<View style={{ height: 100 }} />}
                 />
             )}
+            {/* Modal de Filtros */}
+            <Modal
+                visible={isFilterModalVisible}
+                transparent
+                animationType="slide"
+                onRequestClose={() => setIsFilterModalVisible(false)}
+            >
+                <View style={styles.modalOverlay}>
+                    <TouchableOpacity
+                        style={styles.modalDismissArea}
+                        activeOpacity={1}
+                        onPress={() => setIsFilterModalVisible(false)}
+                    />
+                    <View style={styles.filterModal}>
+                        <View style={styles.modalHeader}>
+                            <Text style={styles.modalTitle}>Filtros</Text>
+                            <TouchableOpacity onPress={() => setIsFilterModalVisible(false)}>
+                                <Ionicons name="close" size={24} color={Colors.text} />
+                            </TouchableOpacity>
+                        </View>
+
+                        <Text style={styles.filterLabel}>Cidade</Text>
+                        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.cityList}>
+                            <TouchableOpacity
+                                style={[styles.cityChip, !selectedCity && styles.cityChipActive]}
+                                onPress={() => setSelectedCity(null)}
+                            >
+                                <Text style={[styles.cityChipText, !selectedCity && styles.cityChipTextActive]}>Todas</Text>
+                            </TouchableOpacity>
+                            {availableCities.map(city => (
+                                <TouchableOpacity
+                                    key={city}
+                                    style={[styles.cityChip, selectedCity === city && styles.cityChipActive]}
+                                    onPress={() => setSelectedCity(city)}
+                                >
+                                    <Text style={[styles.cityChipText, selectedCity === city && styles.cityChipTextActive]}>{city}</Text>
+                                </TouchableOpacity>
+                            ))}
+                        </ScrollView>
+
+                        <View style={styles.modalFooter}>
+                            <TouchableOpacity
+                                style={styles.clearBtn}
+                                onPress={() => {
+                                    setSelectedCity(null);
+                                    setSelectedCategory(null);
+                                }}
+                            >
+                                <Text style={styles.clearBtnText}>Limpar Tudo</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                                style={styles.applyBtn}
+                                onPress={() => setIsFilterModalVisible(false)}
+                            >
+                                <Text style={styles.applyBtnText}>Aplicar</Text>
+                            </TouchableOpacity>
+                        </View>
+                    </View>
+                </View>
+            </Modal>
         </SafeAreaView>
     );
 }
@@ -249,7 +339,9 @@ const styles = StyleSheet.create({
     container: { flex: 1, backgroundColor: Colors.white },
     header: { paddingHorizontal: 24, paddingTop: 16, paddingBottom: 12 },
     title: { ...Typography.h2, color: Colors.text, marginBottom: 16, fontWeight: '900' },
+    searchRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
     searchBar: {
+        flex: 1,
         flexDirection: 'row',
         alignItems: 'center',
         backgroundColor: Colors.surface,
@@ -261,6 +353,20 @@ const styles = StyleSheet.create({
         borderColor: Colors.borderLight
     },
     searchInput: { flex: 1, ...Typography.bodySmall, color: Colors.text, fontWeight: '600' },
+    filterBtn: {
+        width: 52,
+        height: 52,
+        borderRadius: 26,
+        backgroundColor: Colors.surface,
+        justifyContent: 'center',
+        alignItems: 'center',
+        borderWidth: 1,
+        borderColor: Colors.borderLight,
+    },
+    filterBtnActive: {
+        backgroundColor: Colors.text,
+        borderColor: Colors.text,
+    },
 
     // Buscas recentes
     recentContainer: { paddingHorizontal: 24, paddingBottom: 12, backgroundColor: Colors.white },
@@ -302,5 +408,22 @@ const styles = StyleSheet.create({
     row: { flexDirection: 'row', alignItems: 'center', gap: 4 },
     ratingText: { fontSize: 11, fontWeight: '900', color: Colors.text },
     locationText: { fontSize: 11, fontWeight: '600', color: Colors.textTertiary },
-    arrowCircle: { width: 32, height: 32, borderRadius: 12, backgroundColor: Colors.primary, justifyContent: 'center', alignItems: 'center' }
+    arrowCircle: { width: 32, height: 32, borderRadius: 12, backgroundColor: Colors.primary, justifyContent: 'center', alignItems: 'center' },
+
+    modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
+    modalDismissArea: { flex: 1 },
+    filterModal: { backgroundColor: Colors.white, borderTopLeftRadius: 32, borderTopRightRadius: 32, padding: 24, paddingBottom: Platform.OS === 'ios' ? 40 : 24 },
+    modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 },
+    modalTitle: { ...Typography.h3, color: Colors.text },
+    filterLabel: { ...Typography.label, color: Colors.textSecondary, marginBottom: 12, textTransform: 'uppercase', letterSpacing: 1 },
+    cityList: { gap: 8, paddingBottom: 24 },
+    cityChip: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 16, backgroundColor: Colors.surface, borderWidth: 1, borderColor: Colors.borderLight },
+    cityChipActive: { backgroundColor: Colors.text, borderColor: Colors.text },
+    cityChipText: { fontSize: 14, fontWeight: '600', color: Colors.textSecondary },
+    cityChipTextActive: { color: Colors.white },
+    modalFooter: { flexDirection: 'row', gap: 12, marginTop: 12 },
+    clearBtn: { flex: 1, height: 52, borderRadius: 26, justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: Colors.border },
+    clearBtnText: { ...Typography.buttonSmall, color: Colors.textSecondary },
+    applyBtn: { flex: 2, height: 52, borderRadius: 26, backgroundColor: Colors.primary, justifyContent: 'center', alignItems: 'center' },
+    applyBtnText: { ...Typography.buttonSmall, color: Colors.white }
 });

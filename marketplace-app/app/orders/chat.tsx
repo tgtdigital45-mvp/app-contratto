@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { supabase } from '../../utils/supabase';
 import { useAuth } from '../../contexts/AuthContext';
 import { Colors, BorderRadius, Shadows } from '../../utils/theme';
+import { logger } from '../../utils/logger';
 
 type Order = {
     id: string;
@@ -67,7 +68,7 @@ export default function ChatScreen() {
         if (session?.user?.id) {
             import('../../utils/pushNotifications').then(({ requestPushPermissionContextually }) => {
                 requestPushPermissionContextually(session.user.id);
-            }).catch(e => console.error('Failed to load push notifications request', e));
+            }).catch(e => logger.error('Failed to load push notifications request', e));
         }
     }, [session?.user?.id]);
 
@@ -98,7 +99,7 @@ export default function ChatScreen() {
                     if (data) { currentOrderId = data.id; setOrder(data as unknown as Order); }
                 }
             } catch (e) {
-                console.error('Error fetching order for chat:', e);
+                logger.error('Error fetching order for chat:', e);
             } finally {
                 setLoading(false);
             }
@@ -131,7 +132,7 @@ export default function ChatScreen() {
             setMessages((data as unknown as Message[]) ?? []);
             scrollToBottom(false);
         } catch (e) {
-            console.error('Error fetching messages:', e);
+            logger.error('Error fetching messages:', e);
         } finally {
             setIsLoadingMessages(false);
         }
@@ -182,10 +183,28 @@ export default function ChatScreen() {
                 .eq('id', order.id);
 
             if (error) throw error;
+
+            // Insert system message for status change
+            const statusMap: Record<string, string> = {
+                accepted: 'Pedido aceito pelo profissional.',
+                rejected: 'Pedido recusado pelo profissional.',
+                in_progress: 'Serviço iniciado.',
+                completed: 'Serviço finalizado!',
+                canceled: 'Pedido cancelado.'
+            };
+
+            await supabase
+                .from('messages')
+                .insert({
+                    order_id: order.id,
+                    content: statusMap[newStatus],
+                    is_system_message: true
+                });
+
             setOrder({ ...order, status: newStatus });
-            Alert.alert("Sucesso", newStatus === 'accepted' ? 'Pedido Aceito.' : 'Pedido Recusado.');
+            Alert.alert("Sucesso", newStatus === 'accepted' ? 'Pedido Aceito.' : 'Status Atualizado.');
         } catch (error) {
-            console.error('Update status error:', error);
+            logger.error('Update status error:', error);
             Alert.alert("Erro", "Não foi possível atualizar o status.");
         }
     };
@@ -225,11 +244,46 @@ export default function ChatScreen() {
             setBudgetModalVisible(false);
             Alert.alert('Enviado!', `Orçamento de R$ ${numericPrice.toFixed(2)} enviado ao cliente.`);
         } catch (e: any) {
-            console.error('Erro ao enviar orçamento:', e);
+            logger.error('Erro ao enviar orçamento:', e);
             Alert.alert('Erro', `Falha ao enviar orçamento: ${e.message || 'Erro desconhecido'}`);
         } finally {
             setSendingBudget(false);
         }
+    };
+
+    const handleBlock = () => {
+        const reportedName = partnerName;
+        const reportedId = isProvider ? order?.client_id : order?.company_id;
+
+        if (!reportedId) return;
+
+        Alert.alert(
+            'Bloquear Usuário',
+            `Deseja bloquear ${reportedName}? Você não receberá mais mensagens deste usuário e seus pedidos futuros serão automaticamente recusados.`,
+            [
+                { text: 'Cancelar', style: 'cancel' },
+                {
+                    text: 'Bloquear',
+                    style: 'destructive',
+                    onPress: async () => {
+                        try {
+                            const { error } = await supabase
+                                .from('user_blocks')
+                                .insert({
+                                    blocker_id: session?.user.id,
+                                    blocked_id: reportedId,
+                                });
+                            if (error) throw error;
+                            Alert.alert('Bloqueado', 'Usuário bloqueado com sucesso.');
+                            router.back();
+                        } catch (e) {
+                            logger.error('Error blocking user:', e);
+                            Alert.alert('Erro', 'Não foi possível bloquear este usuário.');
+                        }
+                    }
+                }
+            ]
+        );
     };
 
     const handleSendMessage = async () => {
@@ -302,11 +356,50 @@ export default function ChatScreen() {
             }
 
         } catch (e) {
-            console.error('Pick image error:', e);
+            logger.error('Pick image error:', e);
             Alert.alert('Erro', 'Não foi possível enviar a imagem.');
         } finally {
             setIsUploadingImage(false);
         }
+    };
+
+    const handleReport = () => {
+        const reportedName = partnerName;
+        const reportedId = isProvider ? order?.client_id : order?.company_id;
+        const type = isProvider ? 'user' : 'company';
+
+        if (!reportedId) return;
+
+        Alert.alert(
+            'Denunciar',
+            `Deseja denunciar ${reportedName}? Esta denúncia será analisada por nossa equipe de segurança em até 24h.`,
+            [
+                { text: 'Cancelar', style: 'cancel' },
+                {
+                    text: 'Denunciar',
+                    style: 'destructive',
+                    onPress: async () => {
+                        // Poderíamos pedir o motivo, mas para compliance o botão já resolve. 
+                        // Vamos usar um motivo padrão.
+                        try {
+                            const { error } = await supabase
+                                .from('reports')
+                                .insert({
+                                    reporter_id: session?.user.id,
+                                    reported_id: reportedId,
+                                    type,
+                                    reason: 'UGC Content/Behavior Violation',
+                                    details: `Report from chat for order ${order?.id}`
+                                });
+                            if (error) throw error;
+                            Alert.alert('Enviado', 'Obrigado. Analisaremos o comportamento deste usuário.');
+                        } catch (e) {
+                            logger.error('Error reporting in chat:', e);
+                        }
+                    }
+                }
+            ]
+        );
     };
 
     if (loading) {
@@ -373,6 +466,14 @@ export default function ChatScreen() {
                                     order.status === 'completed' ? 'Finalizado' : 'Cancelado'}
                     </Text>
                 </View>
+
+                <TouchableOpacity style={styles.reportHeaderBtn} onPress={handleReport}>
+                    <Ionicons name="flag-outline" size={20} color={Colors.error} />
+                </TouchableOpacity>
+
+                <TouchableOpacity style={[styles.reportHeaderBtn, { marginLeft: 8 }]} onPress={handleBlock}>
+                    <Ionicons name="hand-right-outline" size={20} color={Colors.error} />
+                </TouchableOpacity>
             </View>
 
             {/* Provider Actions Header */}
@@ -635,6 +736,7 @@ const styles = StyleSheet.create({
     backButton: { marginRight: 15 },
     headerTitle: { fontSize: 16, fontWeight: '700', color: Colors.text },
     headerSubtitle: { fontSize: 12, color: Colors.textSecondary, marginTop: 2 },
+    reportHeaderBtn: { marginLeft: 12, width: 32, height: 32, borderRadius: 16, justifyContent: 'center', alignItems: 'center', backgroundColor: '#fff5f5' },
 
     statusBadge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, borderWidth: 1 },
     statusText: { fontSize: 11, fontWeight: '600' },

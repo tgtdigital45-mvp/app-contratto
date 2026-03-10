@@ -9,6 +9,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { Colors, Spacing, BorderRadius, Typography, Shadows } from '../../utils/theme';
 import FadeInView from '../../components/ui/FadeInView';
 import { Skeleton } from '../../components/ui/SkeletonLoader';
+import { logger } from '../../utils/logger';
 
 type Plan = {
     id: string;
@@ -56,7 +57,7 @@ export default function PlansScreen() {
                 if (sub) setActivePlanId(sub.plan_id);
             }
         } catch (e) {
-            console.error(e);
+            logger.error(e);
         } finally {
             setLoading(false);
         }
@@ -106,7 +107,7 @@ export default function PlansScreen() {
                             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
                             Alert.alert('Sucesso!', `Bem-vindo ao plano ${plan.name}.`);
                         } catch (err: any) {
-                            console.error(err);
+                            logger.error(err);
                             Alert.alert('Erro', 'Não foi possível ativar o plano.');
                         } finally {
                             setSubscribing(false);

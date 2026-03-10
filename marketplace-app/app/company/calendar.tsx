@@ -10,6 +10,7 @@ import * as Haptics from 'expo-haptics';
 import FadeInView from '../../components/ui/FadeInView';
 import { Skeleton } from '../../components/ui/SkeletonLoader';
 import EmptyState from '../../components/ui/EmptyState';
+import { logger } from '../../utils/logger';
 
 type CalendarOrder = {
     id: string;
@@ -59,7 +60,7 @@ export default function CalendarScreen() {
             if (fetchError) throw fetchError;
             setOrders(data as unknown as CalendarOrder[]);
         } catch (err) {
-            console.error('Error fetching calendar orders:', err);
+            logger.error('Error fetching calendar orders:', err);
             setError(true);
         } finally {
             setLoading(false);

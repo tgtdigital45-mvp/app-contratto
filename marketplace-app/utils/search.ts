@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from './supabase';
+import { logger } from '../utils/logger';
 
 const RECENT_SEARCHES_KEY = 'contratto_recent_searches';
 const MAX_RECENT_SEARCHES = 10;
@@ -28,6 +29,7 @@ export type SearchResult = {
     cover_url: string | null;
     address_city: string | null;
     address_state: string | null;
+    rating?: number;
     rank?: number;
 };
 
@@ -61,7 +63,7 @@ export async function searchServices(
         if (error) throw error;
         return (data as any[]) || [];
     } catch (e) {
-        console.error('Error searching services:', e);
+        logger.error('Error searching services:', e);
         return [];
     }
 }
@@ -87,13 +89,13 @@ export async function searchCompanies(
         });
 
         if (error) {
-            console.error('FTS search error, falling back to simple:', error);
+            logger.error('FTS search error, falling back to simple:', error);
             return searchCompaniesSimple(term, filters);
         }
 
         return (data as SearchResult[]) || [];
     } catch (e) {
-        console.error('Search error:', e);
+        logger.error('Search error:', e);
         return searchCompaniesSimple(term, filters);
     }
 }
@@ -120,7 +122,7 @@ async function searchCompaniesSimple(
     const { data, error } = await query.limit(limit);
 
     if (error) {
-        console.error('Simple search error:', error);
+        logger.error('Simple search error:', error);
         return [];
     }
 
@@ -154,7 +156,7 @@ export async function addRecentSearch(term: string): Promise<void> {
         const updated = [term.trim(), ...filtered].slice(0, MAX_RECENT_SEARCHES);
         await AsyncStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(updated));
     } catch (e) {
-        console.error('Error saving recent search:', e);
+        logger.error('Error saving recent search:', e);
     }
 }
 
@@ -164,7 +166,7 @@ export async function removeRecentSearch(term: string): Promise<void> {
         const updated = recent.filter(s => s !== term);
         await AsyncStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(updated));
     } catch (e) {
-        console.error('Error removing recent search:', e);
+        logger.error('Error removing recent search:', e);
     }
 }
 
@@ -172,6 +174,6 @@ export async function clearRecentSearches(): Promise<void> {
     try {
         await AsyncStorage.removeItem(RECENT_SEARCHES_KEY);
     } catch (e) {
-        console.error('Error clearing recent searches:', e);
+        logger.error('Error clearing recent searches:', e);
     }
 }

@@ -10,6 +10,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { Colors, Spacing, BorderRadius, Typography, Shadows } from '../../utils/theme';
 import FadeInView from '../../components/ui/FadeInView';
 import { Skeleton } from '../../components/ui/SkeletonLoader';
+import { logger } from '../../utils/logger';
 
 export default function CompanySettingsScreen() {
     const router = useRouter();
@@ -41,7 +42,7 @@ export default function CompanySettingsScreen() {
                 }
             }
         } catch (e) {
-            console.error(e);
+            logger.error(e);
         } finally {
             setLoading(false);
         }
@@ -66,7 +67,7 @@ export default function CompanySettingsScreen() {
             setLng(location.coords.longitude);
             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         } catch (error) {
-            console.error(error);
+            logger.error(error);
             Alert.alert('Erro', 'Não foi possível obter a geolocalização.');
         } finally {
             setSaving(false);
@@ -93,7 +94,7 @@ export default function CompanySettingsScreen() {
             Alert.alert('Sucesso', 'Sua área de atuação foi atualizada.');
             router.back();
         } catch (error) {
-            console.error(error);
+            logger.error(error);
             Alert.alert('Erro', 'Ocorreu um erro ao salvar as configurações.');
         } finally {
             setSaving(false);

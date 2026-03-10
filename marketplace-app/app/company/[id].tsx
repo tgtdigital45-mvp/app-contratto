@@ -9,6 +9,7 @@ import * as Haptics from 'expo-haptics';
 import { Colors, Spacing, BorderRadius, Typography, Shadows } from '../../utils/theme';
 import { Skeleton } from '../../components/ui/SkeletonLoader';
 import FadeInView from '../../components/ui/FadeInView';
+import { logger } from '../../utils/logger';
 
 type PortfolioItem = {
     id: string;
@@ -93,18 +94,29 @@ export default function CompanyProfileScreen() {
                 if (favData) setIsFavorite(true);
             }
         } catch (error) {
-            console.error('Error fetching company details:', error);
+            logger.error('Error fetching company details:', error);
         } finally {
             setLoading(false);
         }
-    }, [id, user]);
+    }, [id, user?.id]);
 
     useEffect(() => {
         fetchCompanyData();
     }, [fetchCompanyData]);
 
     const toggleFavorite = async () => {
-        if (!user?.id || !id) return;
+        if (!id) return;
+        if (!user?.id) {
+            Alert.alert(
+                'Acesso Restrito',
+                'Faça login para salvar empresas favoritas.',
+                [
+                    { text: 'Agora não', style: 'cancel' },
+                    { text: 'Entrar', onPress: () => router.push('/(auth)/login') }
+                ]
+            );
+            return;
+        }
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
 
         try {
@@ -116,7 +128,7 @@ export default function CompanyProfileScreen() {
                 setIsFavorite(true);
             }
         } catch (error) {
-            console.error('Favorite error:', error);
+            logger.error('Error toggling favorite:', error);
         }
     };
 
@@ -125,6 +137,39 @@ export default function CompanyProfileScreen() {
         Haptics.selectionAsync();
         const formattedUrl = url.startsWith('http') ? url : `https://${url.replace('@', 'instagram.com/')}`;
         Linking.openURL(formattedUrl);
+    };
+
+    const handleReport = () => {
+        if (!id || !company) return;
+
+        Alert.alert(
+            'Denunciar Empresa',
+            'Esta empresa violou nossas diretrizes? Relate qualquer problema para análise de nossa equipe.',
+            [
+                { text: 'Cancelar', style: 'cancel' },
+                {
+                    text: 'Denunciar',
+                    style: 'destructive',
+                    onPress: async () => {
+                        try {
+                            const { error } = await supabase
+                                .from('reports')
+                                .insert({
+                                    reporter_id: user?.id,
+                                    reported_id: id,
+                                    type: 'company',
+                                    reason: 'UGC Policy Violation',
+                                    details: `Report from company profile screen`
+                                });
+                            if (error) throw error;
+                            Alert.alert('Sucesso', 'Relato enviado. Analisaremos em até 24h.');
+                        } catch (e) {
+                            logger.error('Error reporting company:', e);
+                        }
+                    }
+                }
+            ]
+        );
     };
 
     if (loading) {
@@ -186,28 +231,24 @@ export default function CompanyProfileScreen() {
                         )}
                     </View>
 
-                    <Text style={styles.businessName}>{company.business_name}</Text>
-
-                    <View style={styles.statsRow}>
-                        <View style={styles.statItem}>
-                            <Ionicons name="star" size={14} color={Colors.warning} />
-                            <Text style={styles.statText}>{company.rating || 'New'}</Text>
-                        </View>
-                        <View style={styles.statDivider} />
-                        <View style={styles.statItem}>
-                            <Ionicons name="location" size={14} color={Colors.primary} />
-                            <Text style={styles.statText}>{company.address_city}</Text>
-                        </View>
-                        <View style={styles.statDivider} />
-                        <View style={styles.statItem}>
-                            <Ionicons name="shield-checkmark" size={14} color={Colors.success} />
-                            <Text style={styles.statText}>Verificado</Text>
+                    <View style={styles.headerInfo}>
+                        <Text style={styles.businessName}>{company.business_name}</Text>
+                        <View style={styles.statsRow}>
+                            <View style={styles.ratingBadge}>
+                                <Ionicons name="star" size={12} color={Colors.white} />
+                                <Text style={styles.ratingValue}>{company.rating?.toFixed(1) || '0.0'}</Text>
+                            </View>
+                            <Text style={styles.reviewsCount}>
+                                {reviews.length} {reviews.length === 1 ? 'avaliação' : 'avaliações'}
+                            </Text>
+                            <View style={styles.dot} />
+                            <Text style={styles.locationText}>{company.address_city}, {company.address_state}</Text>
                         </View>
                     </View>
 
                     <Text style={styles.bioText}>{company.bio || 'Bem-vindo ao nosso perfil profissional.'}</Text>
 
-                    {(company.instagram_url || company.linkedin_url) && (
+                    {(company.instagram_url || company.linkedin_url || company.facebook_url) && (
                         <View style={styles.socialRow}>
                             {company.instagram_url && (
                                 <TouchableOpacity onPress={() => openSocial(company.instagram_url!)} style={styles.socialBtn}>
@@ -221,81 +262,79 @@ export default function CompanyProfileScreen() {
                             )}
                         </View>
                     )}
+
+                    <TouchableOpacity style={styles.reportBtn} onPress={handleReport}>
+                        <Ionicons name="flag-outline" size={14} color={Colors.textTertiary} />
+                        <Text style={styles.reportBtnText}>Denunciar Perfil</Text>
+                    </TouchableOpacity>
                 </View>
 
                 <View style={styles.section}>
-                    <Text style={styles.sectionTitle}>Serviços Oferecidos</Text>
-                    {services.map((service, index) => (
-                        <FadeInView key={service.id} delay={index * 100}>
+                    <Text style={styles.sectionTitle}>Serviços</Text>
+                    {services.length === 0 ? (
+                        <Text style={styles.emptyText}>Nenhum serviço disponível no momento.</Text>
+                    ) : (
+                        services.map(service => (
                             <TouchableOpacity
+                                key={service.id}
                                 style={styles.serviceCard}
                                 activeOpacity={0.7}
-                                onPress={() => router.push(`/company/service/${service.id}`)}
+                                onPress={() => {
+                                    if (!user?.id) {
+                                        Alert.alert(
+                                            'Faça Login',
+                                            'Para contratar ou ver detalhes do serviço, você precisa estar logado.',
+                                            [
+                                                { text: 'Agora não', style: 'cancel' },
+                                                { text: 'Entrar', onPress: () => router.push('/(auth)/login') }
+                                            ]
+                                        );
+                                        return;
+                                    }
+                                    router.push(`/company/service/${service.id}`);
+                                }}
                             >
                                 <View style={styles.serviceLeft}>
                                     <Text style={styles.serviceName}>{service.title}</Text>
                                     <Text style={styles.serviceDesc} numberOfLines={2}>{service.description}</Text>
-                                    <View style={styles.serviceBadgeRow}>
-                                        <View style={styles.serviceBadge}>
-                                            <Ionicons name="time-outline" size={12} color={Colors.textSecondary} />
-                                            <Text style={styles.serviceBadgeText}>
-                                                {service.estimated_duration} {service.duration_unit === 'hours' ? 'h' : 'min'}
-                                            </Text>
-                                        </View>
+                                    <View style={styles.priceRow}>
+                                        <Text style={styles.priceLabel}>A partir de</Text>
+                                        <Text style={styles.priceValue}>R$ {service.price}</Text>
                                     </View>
                                 </View>
-                                <View style={styles.serviceRight}>
-                                    <Text style={styles.priceLabel}>{service.price_type === 'fixed' ? 'Fixo' : 'Orçamento'}</Text>
-                                    {service.price_type === 'fixed' && (
-                                        <Text style={styles.priceValue}>
-                                            {service.price.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
-                                        </Text>
-                                    )}
-                                    <Ionicons name="chevron-forward" size={16} color={Colors.border} style={{ marginTop: 8 }} />
+                                <View style={styles.serviceBtn}>
+                                    <Ionicons name="chevron-forward" size={18} color={Colors.primary} />
                                 </View>
                             </TouchableOpacity>
-                        </FadeInView>
-                    ))}
-                </View>
-
-                {company.portfolio && company.portfolio.length > 0 && (
-                    <View style={styles.section}>
-                        <Text style={styles.sectionTitle}>Portfólio</Text>
-                        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.portfolioList}>
-                            {company.portfolio.map((item, idx) => (
-                                <TouchableOpacity key={idx} style={styles.portfolioItem} activeOpacity={0.9}>
-                                    <Image source={{ uri: item.url }} style={styles.portfolioImg} />
-                                </TouchableOpacity>
-                            ))}
-                        </ScrollView>
-                    </View>
-                )}
-
-                <View style={styles.section}>
-                    <Text style={styles.sectionTitle}>Avaliações Recentes</Text>
-                    {reviews.length === 0 ? (
-                        <View style={styles.emptyReviews}>
-                            <Text style={styles.emptyReviewsText}>Nenhuma avaliação recebida ainda.</Text>
-                        </View>
-                    ) : (
-                        reviews.map((rev, idx) => (
-                            <View key={idx} style={styles.reviewCard}>
-                                <View style={styles.reviewHeader}>
-                                    <View style={styles.reviewUser}>
-                                        <Text style={styles.reviewUserName}>{rev.profiles?.first_name}</Text>
-                                        <View style={styles.stars}>
-                                            {[1, 2, 3, 4, 5].map(s => (
-                                                <Ionicons key={s} name="star" size={12} color={s <= rev.rating ? Colors.warning : Colors.borderLight} />
-                                            ))}
-                                        </View>
-                                    </View>
-                                    <Text style={styles.reviewDate}>{new Date(rev.created_at).toLocaleDateString()}</Text>
-                                </View>
-                                <Text style={styles.reviewComment}>{rev.comment}</Text>
-                            </View>
                         ))
                     )}
                 </View>
+
+                {reviews.length > 0 && (
+                    <View style={styles.section}>
+                        <View style={styles.sectionHeader}>
+                            <Text style={styles.sectionTitle}>Avaliações</Text>
+                            <TouchableOpacity>
+                                <Text style={styles.seeAll}>Ver tudo</Text>
+                            </TouchableOpacity>
+                        </View>
+                        {reviews.map(review => (
+                            <View key={review.id} style={styles.reviewCard}>
+                                <View style={styles.reviewHeader}>
+                                    <Text style={styles.reviewerName}>
+                                        {review.profiles?.first_name || 'Usuário'} {review.profiles?.last_name || ''}
+                                    </Text>
+                                    <View style={styles.reviewStars}>
+                                        {[1, 2, 3, 4, 5].map(s => (
+                                            <Ionicons key={s} name="star" size={10} color={s <= review.rating ? Colors.warning : Colors.border} />
+                                        ))}
+                                    </View>
+                                </View>
+                                {review.comment && <Text style={styles.reviewComment}>{review.comment}</Text>}
+                            </View>
+                        ))}
+                    </View>
+                )}
 
                 <View style={{ height: 100 }} />
             </ScrollView>
@@ -304,55 +343,54 @@ export default function CompanyProfileScreen() {
 }
 
 const styles = StyleSheet.create({
-    container: { flex: 1, backgroundColor: Colors.surface },
-    headerContainer: { width: '100%', height: 260, position: 'relative' },
-    coverImage: { width: '100%', height: '100%', resizeMode: 'cover' },
-    coverOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.15)' },
-    navBar: { position: 'absolute', top: 0, left: 0, right: 0, flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 20 },
-    navBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: Colors.white, justifyContent: 'center', alignItems: 'center', ...Shadows.md },
+    container: { flex: 1, backgroundColor: Colors.white },
+    headerContainer: { height: 280, width: '100%', position: 'relative' },
+    coverImage: { width: '100%', height: '100%' },
+    coverOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.2)' },
+    navBar: { position: 'absolute', top: 0, left: 0, right: 0, flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 20, paddingTop: 12 },
+    navBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.9)', justifyContent: 'center', alignItems: 'center', ...Shadows.sm },
 
-    infoSheet: { backgroundColor: Colors.white, borderTopLeftRadius: 32, borderTopRightRadius: 32, marginTop: -32, alignItems: 'center', paddingHorizontal: 24, paddingBottom: 24, ...Shadows.lg },
-    logoWrapper: { width: 100, height: 100, borderRadius: 50, backgroundColor: Colors.white, marginTop: -50, padding: 4, ...Shadows.lg, marginBottom: 16 },
-    logoImg: { width: '100%', height: '100%', borderRadius: 46 },
+    infoSheet: { backgroundColor: Colors.white, borderTopLeftRadius: 32, borderTopRightRadius: 32, marginTop: -32, paddingBottom: 24, alignItems: 'center' },
+    logoWrapper: { marginTop: -46, width: 92, height: 92, borderRadius: 46, backgroundColor: Colors.white, padding: 4, ...Shadows.md },
+    logoImg: { width: '100%', height: '100%', borderRadius: 42 },
     logoPlaceholder: { backgroundColor: Colors.primary, justifyContent: 'center', alignItems: 'center' },
     logoPlaceholderText: { color: Colors.white, fontSize: 36, fontWeight: '900' },
 
+    headerInfo: { paddingHorizontal: 24, marginTop: 12, alignItems: 'center' },
     businessName: { ...Typography.h2, color: Colors.text, marginBottom: 8, textAlign: 'center' },
-    statsRow: { flexDirection: 'row', alignItems: 'center', gap: 16, marginBottom: 16 },
-    statItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-    statText: { ...Typography.caption, fontWeight: '800', color: Colors.text },
-    statDivider: { width: 1, height: 12, backgroundColor: Colors.borderLight },
 
-    bioText: { ...Typography.bodySmall, color: Colors.textSecondary, textAlign: 'center', marginBottom: 20, lineHeight: 20 },
-    socialRow: { flexDirection: 'row', gap: 12 },
+    statsRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap' },
+    ratingBadge: { flexDirection: 'row', alignItems: 'center', backgroundColor: Colors.warning, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, gap: 4, marginRight: 8 },
+    ratingValue: { fontSize: 12, fontWeight: '700', color: Colors.white },
+    reviewsCount: { fontSize: 13, color: Colors.textSecondary, fontWeight: '500' },
+    dot: { width: 4, height: 4, borderRadius: 2, backgroundColor: Colors.border, marginHorizontal: 8 },
+    locationText: { fontSize: 13, color: Colors.textSecondary, fontWeight: '500' },
+
+    bioText: { ...Typography.bodySmall, color: Colors.textSecondary, textAlign: 'center', paddingHorizontal: 24, marginVertical: 16, lineHeight: 20 },
+    socialRow: { flexDirection: 'row', gap: 12, marginBottom: 16 },
     socialBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: Colors.surface, justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: Colors.borderLight },
 
+    reportBtn: { marginTop: 8, flexDirection: 'row', alignItems: 'center', gap: 6, opacity: 0.6 },
+    reportBtnText: { fontSize: 12, color: Colors.textTertiary, fontWeight: '500', textDecorationLine: 'underline' },
+
     section: { paddingHorizontal: 24, marginTop: 32 },
-    sectionTitle: { ...Typography.h4, color: Colors.text, marginBottom: 16 },
+    sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
+    sectionTitle: { ...Typography.h4, color: Colors.text },
+    seeAll: { fontSize: 14, color: Colors.primary, fontWeight: '700' },
+    emptyText: { color: Colors.textTertiary, fontStyle: 'italic' },
 
     serviceCard: { flexDirection: 'row', backgroundColor: Colors.white, borderRadius: 24, padding: 20, marginBottom: 12, ...Shadows.md, borderWidth: 1, borderColor: Colors.borderLight },
     serviceLeft: { flex: 1 },
     serviceName: { ...Typography.label, color: Colors.text, marginBottom: 4 },
     serviceDesc: { ...Typography.caption, color: Colors.textSecondary, lineHeight: 18, marginBottom: 12 },
-    serviceBadgeRow: { flexDirection: 'row' },
-    serviceBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: Colors.surface, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 },
-    serviceBadgeText: { fontSize: 10, fontWeight: '700', color: Colors.textSecondary },
+    priceRow: { flexDirection: 'row', alignItems: 'baseline', gap: 6 },
+    priceLabel: { fontSize: 10, color: Colors.textTertiary, fontWeight: '600', textTransform: 'uppercase' },
+    priceValue: { fontSize: 16, fontWeight: '900', color: Colors.primary },
+    serviceBtn: { justifyContent: 'center', paddingLeft: 12 },
 
-    serviceRight: { alignItems: 'flex-end', justifyContent: 'center', paddingLeft: 12 },
-    priceLabel: { fontSize: 10, fontWeight: '800', color: Colors.textTertiary, marginBottom: 2, textTransform: 'uppercase' },
-    priceValue: { ...Typography.label, color: Colors.primary, fontWeight: '900' },
-
-    portfolioList: { gap: 12 },
-    portfolioItem: { width: 200, height: 150, borderRadius: 20, overflow: 'hidden', ...Shadows.sm },
-    portfolioImg: { width: '100%', height: '100%', resizeMode: 'cover' },
-
-    reviewCard: { backgroundColor: Colors.white, borderRadius: 20, padding: 20, marginBottom: 12, borderLeftWidth: 4, borderLeftColor: Colors.primary, ...Shadows.sm },
-    reviewHeader: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8 },
-    reviewUser: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-    reviewUserName: { ...Typography.caption, fontWeight: '800', color: Colors.text },
-    stars: { flexDirection: 'row', gap: 2 },
-    reviewDate: { fontSize: 10, color: Colors.textTertiary, fontWeight: '600' },
-    reviewComment: { ...Typography.bodySmall, color: Colors.textSecondary, lineHeight: 18 },
-    emptyReviews: { padding: 40, alignItems: 'center', backgroundColor: Colors.white, borderRadius: 20, borderWidth: 1, borderColor: Colors.borderLight, borderStyle: 'dotted' },
-    emptyReviewsText: { ...Typography.caption, color: Colors.textTertiary, fontWeight: '600' }
+    reviewCard: { backgroundColor: Colors.surface, padding: 16, borderRadius: 16, marginBottom: 12 },
+    reviewHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
+    reviewerName: { fontSize: 14, fontWeight: '700', color: Colors.text },
+    reviewStars: { flexDirection: 'row', gap: 2 },
+    reviewComment: { fontSize: 13, color: Colors.textSecondary, lineHeight: 18 }
 });

@@ -4,9 +4,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Notifications from 'expo-notifications';
+import * as WebBrowser from 'expo-web-browser';
 import { supabase } from '../../utils/supabase';
 import { useAuth } from '../../contexts/AuthContext';
-import { Colors, BorderRadius, Shadows } from '../../utils/theme';
+import { Colors, Spacing, BorderRadius, Typography, Shadows } from '../../utils/theme';
+import { logger } from '../../utils/logger';
+import { LEGAL_URLS, APP_VERSION } from '../../utils/version';
 
 export default function SettingsScreen() {
     const router = useRouter();
@@ -32,7 +36,7 @@ export default function SettingsScreen() {
                     setEmailAlerts(data.email_notifications !== false);
                 }
             } catch (e) {
-                console.error('Erro ao carregar configurações:', e);
+                logger.error('Erro ao carregar configurações:', e);
             } finally {
                 setLoading(false);
             }
@@ -56,7 +60,7 @@ export default function SettingsScreen() {
                     .eq('user_id', session.user.id);
             }
         } catch (e) {
-            console.error('Erro ao salvar configuração push:', e);
+            logger.error('Erro ao salvar configuração push:', e);
             setPushEnabled(!value);
         }
     };
@@ -70,7 +74,7 @@ export default function SettingsScreen() {
                 .update({ email_notifications: value })
                 .eq('id', session.user.id);
         } catch (e) {
-            console.error('Erro ao salvar configuração email:', e);
+            logger.error('Erro ao salvar configuração email:', e);
             setEmailAlerts(!value);
         }
     };
@@ -101,6 +105,14 @@ export default function SettingsScreen() {
             'plain-text',
             session?.user?.email || ''
         );
+    };
+
+    const handleOpenPrivacy = () => {
+        WebBrowser.openBrowserAsync(LEGAL_URLS.PRIVACY_POLICY);
+    };
+
+    const handleOpenTerms = () => {
+        WebBrowser.openBrowserAsync(LEGAL_URLS.TERMS_OF_USE);
     };
 
     const handleClearCache = async () => {
@@ -187,21 +199,72 @@ export default function SettingsScreen() {
                     </TouchableOpacity>
                 </View>
 
-                <Text style={styles.sectionTitle}>Armazenamento</Text>
+                <Text style={styles.sectionTitle}>Legal e Transparência</Text>
                 <View style={styles.card}>
-                    <TouchableOpacity style={[styles.row, { paddingVertical: 16 }]} onPress={handleClearCache}>
+                    <TouchableOpacity style={[styles.row, { paddingVertical: 16 }]} onPress={handleOpenPrivacy}>
                         <View style={styles.rowInfo}>
-                            <Ionicons name="trash-outline" size={20} color={Colors.textSecondary} />
-                            <Text style={styles.rowText}>Limpar Cache</Text>
+                            <Ionicons name="shield-checkmark-outline" size={20} color={Colors.textSecondary} />
+                            <Text style={styles.rowText}>Política de Privacidade</Text>
                         </View>
-                        <Ionicons name="chevron-forward" size={20} color={Colors.textTertiary} />
+                        <Ionicons name="open-outline" size={20} color={Colors.textTertiary} />
+                    </TouchableOpacity>
+                    <View style={styles.divider} />
+                    <TouchableOpacity style={[styles.row, { paddingVertical: 16 }]} onPress={handleOpenTerms}>
+                        <View style={styles.rowInfo}>
+                            <Ionicons name="document-text-outline" size={20} color={Colors.textSecondary} />
+                            <Text style={styles.rowText}>Termos de Uso</Text>
+                        </View>
+                        <Ionicons name="open-outline" size={20} color={Colors.textTertiary} />
                     </TouchableOpacity>
                 </View>
 
-                <View style={styles.appVersion}>
-                    <Text style={styles.versionText}>CONTRATTO v1.0.0</Text>
+                {/* Zona de Perigo */}
+                <View style={[styles.section, { marginTop: 32 }]}>
+                    <Text style={[styles.sectionTitle, { color: Colors.error }]}>Zona de Perigo</Text>
+                    <View style={[styles.card, { borderColor: Colors.errorLight }]}>
+                        <TouchableOpacity
+                            style={styles.dangerBtn}
+                            onPress={() => {
+                                Alert.alert(
+                                    "Excluir Conta",
+                                    "Esta ação é irreversível e apagará todos os seus dados. Deseja continuar?",
+                                    [
+                                        { text: "Cancelar", style: "cancel" },
+                                        {
+                                            text: "Excluir para Sempre",
+                                            style: "destructive",
+                                            onPress: async () => {
+                                                setLoading(true);
+                                                try {
+                                                    const { error } = await supabase.rpc('delete_user_data');
+                                                    if (error) throw error;
+                                                    await supabase.auth.signOut();
+                                                    Alert.alert("Conta Excluída", "Seus dados foram removidos.");
+                                                } catch (e: any) {
+                                                    logger.error('Account deletion error:', e);
+                                                    Alert.alert("Erro", "Não foi possível excluir sua conta. Contate o suporte.");
+                                                } finally {
+                                                    setLoading(false);
+                                                }
+                                            }
+                                        }
+                                    ]
+                                );
+                            }}
+                        >
+                            <Ionicons name="trash-outline" size={20} color={Colors.error} />
+                            <Text style={styles.dangerBtnText}>Excluir Minha Conta</Text>
+                        </TouchableOpacity>
+                    </View>
+                    <Text style={styles.dangerNote}>
+                        Seus dados serão removidos permanentemente conforme exigido por Apple e Google.
+                    </Text>
                 </View>
 
+                <View style={styles.appVersion}>
+                    <Text style={styles.versionText}>CONTRATTO v{APP_VERSION}</Text>
+                    <Text style={styles.copyrightText}>© 2026 Contratto Digital</Text>
+                </View>
             </ScrollView>
         </SafeAreaView>
     );
@@ -215,15 +278,53 @@ const styles = StyleSheet.create({
 
     scroll: { padding: 20, paddingBottom: 40 },
 
-    sectionTitle: { fontSize: 14, fontWeight: '700', color: Colors.textSecondary, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 8, marginTop: 16, paddingLeft: 8 },
-
+    section: {
+        marginBottom: 24,
+    },
+    sectionTitle: {
+        fontSize: 14,
+        fontWeight: '700',
+        color: Colors.textSecondary,
+        textTransform: 'uppercase',
+        letterSpacing: 0.5,
+        marginBottom: 8,
+        marginTop: 16,
+        paddingLeft: 8
+    },
+    copyrightText: {
+        fontSize: 12,
+        color: Colors.textTertiary,
+        marginTop: 4,
+    },
     card: { backgroundColor: Colors.white, borderRadius: 16, overflow: 'hidden', borderWidth: 1, borderColor: Colors.borderLight, ...Shadows.sm },
 
     row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12 },
     rowInfo: { flexDirection: 'row', alignItems: 'center', gap: 12 },
     rowText: { fontSize: 16, color: Colors.text, fontWeight: '500' },
 
-    divider: { height: 1, backgroundColor: Colors.borderLight, marginLeft: 48 },
+    divider: {
+        height: 1,
+        backgroundColor: Colors.borderLight,
+        marginLeft: 52,
+    },
+    dangerBtn: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        padding: 16,
+        gap: 12,
+    },
+    dangerBtnText: {
+        fontSize: 15,
+        fontWeight: '700',
+        color: Colors.error,
+    },
+    dangerNote: {
+        fontSize: 12,
+        color: Colors.textTertiary,
+        marginTop: 12,
+        paddingHorizontal: 4,
+        lineHeight: 18,
+    },
 
     appVersion: { marginTop: 40, alignItems: 'center' },
     versionText: { color: Colors.textTertiary, fontSize: 13, fontWeight: '500' }

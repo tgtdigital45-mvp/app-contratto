@@ -11,6 +11,7 @@ import { supabase } from '../../../utils/supabase';
 import { createPaymentIntent } from '../../../utils/stripe';
 import * as Haptics from 'expo-haptics';
 import { Colors, Spacing, BorderRadius, Shadows } from '../../../utils/theme';
+import { logger } from '../../../utils/logger';
 
 type Order = {
     id: string;
@@ -79,7 +80,7 @@ export default function ScheduleScreen() {
             .eq('id', id)
             .single()
             .then(({ data, error }) => {
-                if (error) console.error('Schedule fetch error:', error);
+                if (error) logger.error('Schedule fetch error:', error);
                 else setOrder(data as unknown as Order);
                 setLoading(false);
             });
@@ -138,7 +139,7 @@ export default function ScheduleScreen() {
             );
         } catch (e) {
             const msg = e instanceof Error ? e.message : 'Erro desconhecido';
-            console.error('Checkout error:', msg);
+            logger.error('Checkout error:', msg);
             Alert.alert('Erro no Pagamento', msg);
             setConfirming(false);
         }

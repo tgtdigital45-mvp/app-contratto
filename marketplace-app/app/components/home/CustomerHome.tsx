@@ -10,6 +10,7 @@ import { Colors, Spacing, BorderRadius, Shadows, Typography } from '../../../uti
 import { Skeleton } from '../../../components/ui/SkeletonLoader';
 import FadeInView from '../../../components/ui/FadeInView';
 import { ServiceSearchResult, searchServices } from '../../../utils/search';
+import { useDebounce } from '../../../hooks/useDebounce';
 
 const { width } = Dimensions.get('window');
 
@@ -33,13 +34,15 @@ export default function CustomerHome({ profile }: CustomerHomeProps) {
     const { user } = useAuth();
     const router = useRouter();
 
-    const fetchAllData = useCallback(async (search = '', silent = false) => {
-        if (!silent) setIsLoading(true);
+    const debouncedSearch = useDebounce(searchQuery, 400);
+
+    const fetchAllData = useCallback(async (search = '') => {
+        setIsLoading(true);
         try {
             const results = await searchServices(search, 20);
             setServices(results);
-        } catch (e) {
-            console.error(e);
+        } catch {
+            // silencioso
         } finally {
             setIsLoading(false);
         }
@@ -55,13 +58,15 @@ export default function CustomerHome({ profile }: CustomerHomeProps) {
     }, [user]);
 
     useEffect(() => {
-        fetchAllData();
+        fetchAllData(debouncedSearch);
+    }, [debouncedSearch, fetchAllData]);
+
+    useEffect(() => {
         fetchFavorites();
-    }, [fetchAllData, fetchFavorites]);
+    }, [fetchFavorites]);
 
     const handleSearch = (text: string) => {
         setSearchQuery(text);
-        fetchAllData(text, true);
     };
 
     const toggleFavorite = async (companyId: string) => {
