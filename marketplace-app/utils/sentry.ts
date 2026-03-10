@@ -5,25 +5,18 @@ export const initSentry = () => {
         dsn: 'https://placeholder@sentry.io/placeholder', // To be replaced with real DSN in production
         debug: __DEV__,
         enableAutoSessionTracking: true,
-        // sessionTrackingIntervalMillis: 30000,
+        environment: __DEV__ ? 'development' : 'production',
     });
-};
+}
 
-export const captureException = (error: any, context?: any) => {
-    if (__DEV__) {
-        console.error('Sentry (Dev):', error, context);
-    } else {
-        if (context) {
-            Sentry.setContext('additional_info', context);
-        }
+export const captureException = (error: any) => {
+    if (!process.env.JEST_WORKER_ID) {
         Sentry.captureException(error);
     }
 };
 
-export const captureMessage = (message: string, level: Sentry.SeverityLevel = 'info') => {
-    if (__DEV__) {
-        console.log(`Sentry ${level} (Dev):`, message);
-    } else {
-        Sentry.captureMessage(message, level);
+export const captureMessage = (message: string) => {
+    if (!process.env.JEST_WORKER_ID) {
+        Sentry.captureMessage(message);
     }
 };

@@ -236,8 +236,22 @@ export default function SettingsScreen() {
                                             onPress: async () => {
                                                 setLoading(true);
                                                 try {
-                                                    const { error } = await supabase.rpc('delete_user_data');
-                                                    if (error) throw error;
+                                                    const { data: { session: currentSession } } = await supabase.auth.getSession();
+                                                    if (!currentSession) throw new Error('No session');
+
+                                                    const response = await fetch(`${process.env.EXPO_PUBLIC_SUPABASE_URL}/functions/v1/delete-account`, {
+                                                        method: 'POST',
+                                                        headers: {
+                                                            'Authorization': `Bearer ${currentSession.access_token}`,
+                                                            'Content-Type': 'application/json',
+                                                        },
+                                                    });
+
+                                                    if (!response.ok) {
+                                                        const errorData = await response.json();
+                                                        throw new Error(errorData.error || 'Failed to delete account');
+                                                    }
+
                                                     await supabase.auth.signOut();
                                                     Alert.alert("Conta Excluída", "Seus dados foram removidos.");
                                                 } catch (e: any) {

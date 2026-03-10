@@ -75,8 +75,9 @@ function RootLayoutNav() {
                 // Se já viu a intro mas não está logado, redireciona para login
                 // apenas se tentar acessar áreas protegidas (ex: favoritos, notificações, pedidos)
                 // Se estiver no modo visitante, permite Tabs e Browse, mas protege Orders/Admin/Profile-Settings
-                const isTabs = segments[0] === '(tabs)';
-                const isBrowse = isTabs && segments.length > 1 && (segments[1] === 'index' || segments[1] === 'browse');
+                const segList = segments as string[];
+                const isTabs = segList[0] === '(tabs)';
+                const isBrowse = isTabs && segList.length > 1 && (segList[1] === 'index' || segList[1] === 'browse');
 
                 if (!isBrowse) {
                     router.replace('/(auth)/login');
