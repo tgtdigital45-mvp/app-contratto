@@ -18,6 +18,7 @@ export type ServiceSearchResult = {
         logo_url: string | null;
         cover_url: string | null;
         address_city: string | null;
+        rating?: number;
     };
 };
 
