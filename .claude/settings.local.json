@@ -1,0 +1,16 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(find /f/github/test1/marketplace-app/supabase/migrations -name \"*.sql\" -exec basename {} ;)",
+      "Bash(npm install react-native-reanimated)",
+      "Bash(npm install react-native-reanimated --legacy-peer-deps)",
+      "Bash(grep -r \"\\\\.insert\\\\|\\\\.update\\\\|\\\\.delete\\\\|\\\\.select\\\\|\\\\.rpc\\\\|\\\\.from\" /f/github/test1/marketplace-app --include=\"*.ts\" --include=\"*.tsx\" ! -path \"*/node_modules/*\")",
+      "mcp__Claude_Preview__preview_start",
+      "Bash(netstat -ano)",
+      "Bash(findstr :8081)",
+      "Bash(tasklist /FI \"PID eq 8700\" /FO CSV)",
+      "Bash(wmic process where \"ProcessId=8700\" get Name,CommandLine)",
+      "Bash(npx tsc --noEmit --pretty)"
+    ]
+  }
+}

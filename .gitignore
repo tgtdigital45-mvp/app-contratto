@@ -1,0 +1,30 @@
+# Dependencies
+node_modules/
+
+# Expo/React Native
+.expo/
+dist/
+web-build/
+expo-env.d.ts
+ios/
+android/
+
+# Metro
+.metro-health-check*
+
+# Environment
+.env
+.env*.local
+
+# macOS/Windows
+.DS_Store
+Thumbs.db
+
+# Logs
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+
+# Agent/Brain logs (optional but recommended to skip big binary chunks if any)
+**/.system_generated/
+**/.gemini/
