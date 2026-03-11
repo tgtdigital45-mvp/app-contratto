@@ -28,3 +28,6 @@ yarn-error.*
 # Agent/Brain logs (optional but recommended to skip big binary chunks if any)
 **/.system_generated/
 **/.gemini/
+
+# EAS
+eas.json
