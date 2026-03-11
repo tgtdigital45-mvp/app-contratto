@@ -62,9 +62,24 @@ export default function TabLayout() {
                 name="browse"
                 options={{
                     title: 'Explorar',
+                    href: profile?.role === 'provider' ? null : '/(tabs)/browse',
                     tabBarIcon: ({ color, focused }) => (
                         <AnimatedTabIcon
                             name={focused ? 'search' : 'search-outline'}
+                            focused={focused}
+                            color={color}
+                        />
+                    ),
+                }}
+            />
+            <Tabs.Screen
+                name="analytics"
+                options={{
+                    title: 'Painel',
+                    href: profile?.role === 'provider' ? '/(tabs)/analytics' : null,
+                    tabBarIcon: ({ color, focused }) => (
+                        <AnimatedTabIcon
+                            name={focused ? 'bar-chart' : 'bar-chart-outline'}
                             focused={focused}
                             color={color}
                         />
