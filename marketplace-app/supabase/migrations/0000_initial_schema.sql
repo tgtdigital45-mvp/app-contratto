@@ -37,6 +37,7 @@ create table public.companies (
   business_name text not null,
   description text,
   logo_url text,
+  cover_url text,
   document_id text, -- CPF/CNPJ
   stripe_account_id text, -- ID do conect express do Stripe
   stripe_onboarding_complete boolean default false,

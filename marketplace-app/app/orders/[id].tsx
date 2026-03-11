@@ -12,7 +12,7 @@ import { logger } from '../../utils/logger';
 
 type OrderDetail = {
     id: string;
-    status: 'pending' | 'accepted' | 'in_progress' | 'completed' | 'canceled';
+    status: 'pending' | 'accepted' | 'rejected' | 'in_progress' | 'completed' | 'canceled' | 'disputed';
     scheduled_for: string;
     total_price: number;
     created_at: string;
@@ -35,10 +35,13 @@ type OrderDetail = {
 
 const STATUS_MAP: Record<string, { label: string; color: string; icon: string }> = {
     pending: { label: 'Aguardando', color: Colors.warning, icon: 'time-outline' },
-    accepted: { label: 'Confirmado', color: Colors.primary, icon: 'checkmark-circle-outline' },
+    accepted: { label: 'Aceito', color: Colors.primary, icon: 'checkmark-circle-outline' },
+    rejected: { label: 'Recusado', color: Colors.error, icon: 'close-outline' },
     in_progress: { label: 'Em andamento', color: '#0EA5E9', icon: 'construct-outline' },
     completed: { label: 'Finalizado', color: Colors.success, icon: 'ribbon-outline' },
-    canceled: { label: 'Cancelado', color: Colors.error, icon: 'close-circle-outline' },
+    canceled: { label: 'Cancelado', color: Colors.textSecondary, icon: 'close-circle-outline' },
+    draft: { label: 'Rascunho', color: Colors.textSecondary, icon: 'document-outline' },
+    disputed: { label: 'Em Disputa', color: '#F43F5E', icon: 'alert-circle-outline' },
 };
 
 export default function OrderDetailScreen() {
@@ -116,7 +119,7 @@ export default function OrderDetailScreen() {
         }
     };
 
-    const handleUpdateStatus = async (newStatus: 'accepted' | 'in_progress' | 'completed') => {
+    const handleUpdateStatus = async (newStatus: 'accepted' | 'rejected' | 'in_progress' | 'completed') => {
         if (!order || isUpdatingStatus) return;
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
 
@@ -128,6 +131,7 @@ export default function OrderDetailScreen() {
 
         const successMessages: Record<string, string> = {
             accepted: 'Pedido aceito com sucesso! O cliente será notificado.',
+            rejected: 'Pedido recusado.',
             in_progress: 'Serviço iniciado! O cliente será notificado.',
             completed: 'Serviço finalizado com sucesso!',
         };

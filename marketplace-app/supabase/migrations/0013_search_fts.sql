@@ -78,7 +78,6 @@ RETURNS TABLE (
     bio text,
     logo_url text,
     cover_url text,
-    rating numeric,
     address_city text,
     address_state text,
     rank real
@@ -91,7 +90,6 @@ BEGIN
         c.bio,
         c.logo_url,
         c.cover_url,
-        c.rating,
         c.address_city,
         c.address_state,
         ts_rank(c.search_vector, websearch_to_tsquery('portuguese', search_term)) +

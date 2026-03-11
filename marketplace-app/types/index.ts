@@ -80,7 +80,7 @@ export type ServiceWithCompany = Service & {
 
 // ─── Order ────────────────────────────────────────────────────────────────────
 
-export type OrderStatus = 'pending' | 'accepted' | 'in_progress' | 'completed' | 'canceled';
+export type OrderStatus = 'pending' | 'accepted' | 'rejected' | 'in_progress' | 'completed' | 'canceled';
 
 export type ServiceOrder = {
     id: string;
