@@ -10,7 +10,8 @@
       "Bash(findstr :8081)",
       "Bash(tasklist /FI \"PID eq 8700\" /FO CSV)",
       "Bash(wmic process where \"ProcessId=8700\" get Name,CommandLine)",
-      "Bash(npx tsc --noEmit --pretty)"
+      "Bash(npx tsc --noEmit --pretty)",
+      "Bash(wc -l /f/github/test1/marketplace-app/supabase/migrations/*.sql)"
     ]
   }
 }

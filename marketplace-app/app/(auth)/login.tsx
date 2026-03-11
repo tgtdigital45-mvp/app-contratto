@@ -84,17 +84,43 @@ export default function LoginScreen() {
     async function signInWithGoogle() {
         setLoading(true);
         try {
-            const { error } = await supabase.auth.signInWithOAuth({
+            const redirectTo = Linking.createURL('/(tabs)');
+            
+            const { data, error } = await supabase.auth.signInWithOAuth({
                 provider: 'google',
                 options: {
-                    redirectTo: Linking.createURL('/(tabs)'),
-                    skipBrowserRedirect: false,
+                    redirectTo,
+                    skipBrowserRedirect: true,
                 },
             });
 
             if (error) throw error;
-        } catch {
-            Alert.alert('Erro', 'Não foi possível entrar com o Google.');
+
+            const res = await WebBrowser.openAuthSessionAsync(
+                data.url,
+                redirectTo
+            );
+
+            if (res.type === 'success') {
+                const { url } = res;
+                const params = url.split('#')[1] || url.split('?')[1];
+                if (!params) throw new Error('Dados de autenticação não encontrados na URL.');
+
+                const parts = params.split('&');
+                const accessToken = parts.find(p => p.startsWith('access_token='))?.split('=')[1];
+                const refreshToken = parts.find(p => p.startsWith('refresh_token='))?.split('=')[1];
+
+                if (accessToken && refreshToken) {
+                    const { error: sessionError } = await supabase.auth.setSession({
+                        access_token: accessToken,
+                        refresh_token: refreshToken,
+                    });
+                    if (sessionError) throw sessionError;
+                }
+            }
+        } catch (e: any) {
+            console.error('Erro Google Auth:', e);
+            Alert.alert('Erro', e.message || 'Não foi possível entrar com o Google.');
         } finally {
             setLoading(false);
         }

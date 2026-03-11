@@ -1,28 +1,35 @@
-import * as Notifications from 'expo-notifications';
+import type * as NotificationsType from 'expo-notifications';
 import * as Device from 'expo-device';
-import Constants from 'expo-constants';
+import Constants, { ExecutionEnvironment } from 'expo-constants';
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from './supabase';
 import { logger } from '../utils/logger';
 
-// Configure notification behavior
-Notifications.setNotificationHandler({
-    handleNotification: async () => ({
-        shouldShowAlert: true,
-        shouldPlaySound: true,
-        shouldSetBadge: true,
-        shouldShowBanner: true,
-        shouldShowList: true,
-    }),
-});
+// SDK 53 removed push notifications from Expo Go. Lazy-load to avoid side-effect warnings.
+const isExpoGo = Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const Notifications: typeof NotificationsType | null = isExpoGo ? null : require('expo-notifications');
+
+if (Notifications) {
+    Notifications.setNotificationHandler({
+        handleNotification: async () => ({
+            shouldShowAlert: true,
+            shouldPlaySound: true,
+            shouldSetBadge: true,
+            shouldShowBanner: true,
+            shouldShowList: true,
+        }),
+    });
+}
 
 /**
  * Registers the device for push notifications and saves the token in Supabase.
  */
 export async function registerForPushNotificationsAsync(userId: string): Promise<string | null> {
-    if (!Device.isDevice) {
-        logger.warn('Push notifications require a physical device.');
+    if (!Notifications || !Device.isDevice) {
+        if (!Notifications) logger.warn('Push notifications not available in Expo Go. Use a development build.');
+        else logger.warn('Push notifications require a physical device.');
         return null;
     }
 
@@ -88,13 +95,19 @@ export async function registerForPushNotificationsAsync(userId: string): Promise
         );
 
         if (upsertError) {
-            logger.error('Error saving push token:', upsertError);
+            logger.error('Error saving push token to database:', upsertError);
             return null;
         }
 
         return token;
-    } catch (e) {
-        logger.error('Error getting Expo push token:', e);
+    } catch (e: any) {
+        const errorMsg = e?.message || '';
+        if (errorMsg.includes('EXPERIENCE_NOT_FOUND')) {
+            logger.warn('⚠️ Push Notifications: Projeto Expo não encontrado (EXPERIENCE_NOT_FOUND).');
+            logger.log('💡 Dica: Execute "npx -y eas-cli project:init" no terminal para vincular o projeto à sua conta Expo.');
+        } else {
+            logger.error('Error getting Expo push token:', e);
+        }
         return null;
     }
 }
@@ -103,6 +116,8 @@ export async function registerForPushNotificationsAsync(userId: string): Promise
  * Removes push token from Supabase (logout).
  */
 export async function unregisterPushToken(userId: string): Promise<void> {
+    if (!Notifications) return;
+
     try {
         const projectId =
             Constants?.expoConfig?.extra?.eas?.projectId ??
@@ -127,9 +142,11 @@ export async function unregisterPushToken(userId: string): Promise<void> {
  * Listens for incoming notifications and returns cleanup function.
  */
 export function setupNotificationListeners(
-    onNotificationReceived?: (notification: Notifications.Notification) => void,
-    onNotificationResponse?: (response: Notifications.NotificationResponse) => void
+    onNotificationReceived?: (notification: NotificationsType.Notification) => void,
+    onNotificationResponse?: (response: NotificationsType.NotificationResponse) => void
 ) {
+    if (!Notifications) return () => {};
+
     const receivedSub = Notifications.addNotificationReceivedListener((notification) => {
         onNotificationReceived?.(notification);
     });
@@ -147,11 +164,11 @@ export function setupNotificationListeners(
 const PUSH_PERMISSION_DENIED_KEY = 'PUSH_PERMISSION_DENIED_DATE';
 
 /**
- * Requests push permissions contextually. 
+ * Requests push permissions contextually.
  * If the user denied within the last 7 days, it aborts silently.
  */
 export async function requestPushPermissionContextually(userId: string): Promise<string | null> {
-    if (!Device.isDevice) return null;
+    if (!Notifications || !Device.isDevice) return null;
 
     try {
         // 1. Check existing permission

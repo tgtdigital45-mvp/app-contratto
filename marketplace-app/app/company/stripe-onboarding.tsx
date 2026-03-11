@@ -177,8 +177,8 @@ export default function StripeOnboardingScreen() {
                         <Ionicons name="rocket" size={20} color={Colors.white} />
                     </View>
                     <View style={{ flex: 1 }}>
-                        <Text style={styles.planTitle}>Aumente suas vendas</Text>
-                        <Text style={styles.planDesc}>Vire um Prestador Premium hoje!</Text>
+                        <Text style={styles.planTitle}>Aumente seus lucros</Text>
+                        <Text style={styles.planDesc}>Taxas menores e maior visibilidade.</Text>
                     </View>
                     <Ionicons name="chevron-forward" size={20} color={Colors.border} />
                 </TouchableOpacity>

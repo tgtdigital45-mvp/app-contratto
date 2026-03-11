@@ -22,7 +22,6 @@ export default function ProfileScreen() {
 
     const [isSigningOut, setIsSigningOut] = useState(false);
     const [uploadingAvatar, setUploadingAvatar] = useState(false);
-    const [isDeletingAccount, setIsDeletingAccount] = useState(false);
 
     const handlePickAvatar = async () => {
         if (!user) return;
@@ -83,61 +82,6 @@ export default function ProfileScreen() {
         ]);
     };
 
-    const handleDeleteAccount = () => {
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
-        Alert.alert(
-            'Excluir Conta',
-            'Essa ação é permanente e não pode ser desfeita. Todos os seus dados serão apagados.',
-            [
-                { text: 'Cancelar', style: 'cancel' },
-                {
-                    text: 'Excluir minha conta',
-                    style: 'destructive',
-                    onPress: () => {
-                        Alert.alert(
-                            'Tem certeza?',
-                            'Confirme que deseja excluir permanentemente sua conta.',
-                            [
-                                { text: 'Cancelar', style: 'cancel' },
-                                {
-                                    text: 'Sim, excluir',
-                                    style: 'destructive',
-                                    onPress: async () => {
-                                        setIsDeletingAccount(true);
-                                        try {
-                                            const { data: { session } } = await supabase.auth.getSession();
-                                            if (!session) throw new Error('Sessão inválida.');
-
-                                            const res = await fetch(
-                                                `${process.env.EXPO_PUBLIC_SUPABASE_URL}/functions/v1/delete-account`,
-                                                {
-                                                    method: 'POST',
-                                                    headers: {
-                                                        'Content-Type': 'application/json',
-                                                        Authorization: `Bearer ${session.access_token}`,
-                                                        apikey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || '',
-                                                    },
-                                                }
-                                            );
-
-                                            const body = await res.json();
-                                            if (!res.ok) throw new Error(body.error || 'Falha ao excluir conta.');
-
-                                            await AsyncStorage.removeItem('@user_profile_cache');
-                                            await supabase.auth.signOut();
-                                        } catch (e: any) {
-                                            setIsDeletingAccount(false);
-                                            Alert.alert('Erro', e.message || 'Não foi possível excluir sua conta. Tente novamente.');
-                                        }
-                                    },
-                                },
-                            ]
-                        );
-                    },
-                },
-            ]
-        );
-    };
 
     const navigateTo = (path: string) => {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -264,7 +208,7 @@ export default function ProfileScreen() {
 
                 <FadeInView delay={400} translateY={10}>
                     <View style={styles.section}>
-                        <TouchableOpacity style={styles.logoutBtn} onPress={handleSignOut} disabled={isSigningOut || isDeletingAccount}>
+                        <TouchableOpacity style={styles.logoutBtn} onPress={handleSignOut} disabled={isSigningOut}>
                             {isSigningOut ? (
                                 <ActivityIndicator color={Colors.error} />
                             ) : (
@@ -277,37 +221,19 @@ export default function ProfileScreen() {
                     </View>
                 </FadeInView>
 
-                <FadeInView delay={450} translateY={10}>
-                    <View style={styles.section}>
-                        <TouchableOpacity
-                            style={styles.deleteAccountBtn}
-                            onPress={handleDeleteAccount}
-                            disabled={isSigningOut || isDeletingAccount}
-                        >
-                            {isDeletingAccount ? (
-                                <ActivityIndicator color={Colors.textTertiary} />
-                            ) : (
-                                <>
-                                    <Ionicons name="trash-outline" size={18} color={Colors.textTertiary} />
-                                    <Text style={styles.deleteAccountText}>Excluir minha conta</Text>
-                                </>
-                            )}
-                        </TouchableOpacity>
-                    </View>
-                </FadeInView>
 
                 <View style={styles.footer}>
-                    <Text style={styles.versionText}>CONTRATTO Premium v1.2.0</Text>
+                    <Text style={styles.versionText}>CONTRATTO Premium v{APP_VERSION}</Text>
                 </View>
 
                 <View style={{ height: 100 }} />
             </ScrollView>
 
-            {(isSigningOut || isDeletingAccount) && (
+            {isSigningOut && (
                 <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(255,255,255,0.85)', justifyContent: 'center', alignItems: 'center', zIndex: 1000 }]}>
                     <ActivityIndicator size="large" color={Colors.primary} />
                     <Text style={{ marginTop: 16, fontWeight: '800', color: Colors.text, fontSize: 16 }}>
-                        {isDeletingAccount ? 'Excluindo conta...' : 'Encerrando sessão...'}
+                        Encerrando sessão...
                     </Text>
                 </View>
             )}

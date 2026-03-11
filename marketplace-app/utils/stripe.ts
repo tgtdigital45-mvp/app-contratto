@@ -13,6 +13,9 @@ export async function createPaymentIntent(orderId: string): Promise<string> {
 
     const { data, error } = await supabase.functions.invoke('create-payment-intent', {
         body: { order_id: orderId },
+        headers: {
+            Authorization: `Bearer ${session.access_token}`
+        }
     });
 
     if (error) throw new Error(error.message ?? 'Erro ao criar pagamento.');

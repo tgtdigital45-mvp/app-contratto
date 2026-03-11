@@ -34,6 +34,7 @@ export default function PlansScreen() {
     const [subscribing, setSubscribing] = useState(false);
     const [companyId, setCompanyId] = useState('');
     const [activePlanId, setActivePlanId] = useState<string | null>(null);
+    const [kycStatus, setKycStatus] = useState<'pending' | 'submitted' | 'in_review' | 'approved' | 'rejected'>('pending');
 
     const fetchData = useCallback(async () => {
         if (!user) return;
@@ -42,12 +43,13 @@ export default function PlansScreen() {
         try {
             const [{ data: plansData }, { data: company }] = await Promise.all([
                 supabase.from('subscription_plans').select('*').eq('is_active', true).order('price_brl'),
-                supabase.from('companies').select('id').eq('owner_id', user.id).single(),
+                supabase.from('companies').select('id, kyc_status').eq('owner_id', user.id).single(),
             ]);
 
             if (plansData) setPlans(plansData as Plan[]);
             if (company) {
                 setCompanyId(company.id);
+                setKycStatus(company.kyc_status || 'pending');
                 const { data: sub } = await supabase
                     .from('company_subscriptions')
                     .select('plan_id')
@@ -69,6 +71,21 @@ export default function PlansScreen() {
 
     const handleSelectPlan = async (plan: Plan) => {
         if (plan.id === activePlanId) return;
+
+        // KYC check for paid plans
+        if (plan.price_brl > 0 && kycStatus !== 'approved') {
+            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+            Alert.alert(
+                'Identidade Necessária',
+                'Para assinar planos pagos e aumentar seus limites, você precisa primeiro verificar sua identidade e documentos.',
+                [
+                    { text: 'Agora não', style: 'cancel' },
+                    { text: 'Verificar Documentos', onPress: () => router.push('/company/compliance') }
+                ]
+            );
+            return;
+        }
+
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
 
         Alert.alert(
@@ -151,6 +168,24 @@ export default function PlansScreen() {
                         Escolha o plano ideal para crescer. Quanto melhor seu plano, menor é a taxa administrativa sobre suas vendas.
                     </Text>
                 </FadeInView>
+
+                {kycStatus !== 'approved' && (
+                    <FadeInView delay={150}>
+                        <TouchableOpacity
+                            style={styles.kycWarning}
+                            onPress={() => router.push('/company/compliance')}
+                        >
+                            <View style={styles.kycIconBox}>
+                                <Ionicons name="shield-checkmark" size={20} color={Colors.warning} />
+                            </View>
+                            <View style={{ flex: 1 }}>
+                                <Text style={styles.kycWarningTitle}>Verificação Pendente</Text>
+                                <Text style={styles.kycWarningDesc}>Envie seus documentos para liberar os planos Pro e Scale.</Text>
+                            </View>
+                            <Ionicons name="chevron-forward" size={16} color={Colors.border} />
+                        </TouchableOpacity>
+                    </FadeInView>
+                )}
 
                 {plans.map((plan, index) => {
                     const colors = PLAN_COLORS[plan.name] || PLAN_COLORS['Start'];
@@ -309,4 +344,9 @@ const styles = StyleSheet.create({
 
     footerNote: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: Spacing.lg },
     footerNoteText: { ...Typography.caption, color: Colors.textTertiary, fontWeight: '700' },
+
+    kycWarning: { flexDirection: 'row', alignItems: 'center', backgroundColor: Colors.warning + '10', padding: 16, borderRadius: 24, gap: 14, marginBottom: 24, borderWidth: 1, borderColor: Colors.warning + '30' },
+    kycIconBox: { width: 40, height: 40, borderRadius: 14, backgroundColor: Colors.white, justifyContent: 'center', alignItems: 'center' },
+    kycWarningTitle: { fontSize: 13, fontWeight: '900', color: Colors.text },
+    kycWarningDesc: { fontSize: 11, fontWeight: '600', color: Colors.textSecondary, marginTop: 1 },
 });

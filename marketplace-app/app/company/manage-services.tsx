@@ -22,11 +22,12 @@ type Service = {
     location_type: string;
     estimated_duration: number | null;
     duration_unit: 'minutes' | 'hours' | 'days';
+    service_forms?: { id: string; questions: string[] }[];
 };
 
 const LOCATION_OPTIONS = [
     { value: 'at_home', label: 'No domicílio', icon: 'home-outline' as const },
-    { value: 'at_provider', label: 'No estabelecimento', icon: 'business-outline' as const },
+    { value: 'in_store', label: 'No estabelecimento', icon: 'business-outline' as const },
     { value: 'remote', label: 'Remoto / Online', icon: 'laptop-outline' as const },
 ];
 
@@ -45,20 +46,21 @@ export default function ManageServicesScreen() {
     const [description, setDescription] = useState('');
     const [price, setPrice] = useState('');
     const [priceType, setPriceType] = useState<'fixed' | 'budget'>('fixed');
-    const [locationType, setLocationType] = useState('at_provider');
+    const [locationType, setLocationType] = useState('in_store');
     const [duration, setDuration] = useState('');
     const [durationUnit, setDurationUnit] = useState<'minutes' | 'hours' | 'days'>('minutes');
+    const [questions, setQuestions] = useState<string[]>([]);
 
     const fetchServices = useCallback(async () => {
         if (!user) return;
         setLoading(true);
         setError(false);
         try {
-            const { data: company, error: compError } = await supabase.from('companies').select('id').eq('owner_id', user.id).single();
+            const { data: company, error: compError } = await supabase.from('companies').select('id').eq('owner_id', user.id).maybeSingle();
             if (compError) throw compError;
             if (!company) return;
             setCompanyId(company.id);
-            const { data, error: servError } = await supabase.from('services').select('*').eq('company_id', company.id).order('created_at', { ascending: false });
+            const { data, error: servError } = await supabase.from('services').select('*, service_forms(id, questions)').eq('company_id', company.id).order('created_at', { ascending: false });
             if (servError) throw servError;
             if (data) setServices(data as Service[]);
         } catch (e) {
@@ -73,9 +75,10 @@ export default function ManageServicesScreen() {
 
     const resetForm = () => {
         setTitle(''); setDescription(''); setPrice('');
-        setPriceType('fixed'); setLocationType('at_provider');
+        setPriceType('fixed'); setLocationType('in_store');
         setDuration(''); setEditingId(null);
         setDurationUnit('minutes');
+        setQuestions([]);
     };
 
     const openAddModal = () => {
@@ -94,6 +97,7 @@ export default function ManageServicesScreen() {
         setDuration(svc.estimated_duration ? String(svc.estimated_duration) : '');
         setDurationUnit(svc.duration_unit || 'minutes');
         setLocationType(svc.location_type);
+        setQuestions(svc.service_forms && svc.service_forms.length > 0 ? svc.service_forms[0].questions : []);
         setShowModal(true);
     };
 
@@ -142,10 +146,27 @@ export default function ManageServicesScreen() {
                 duration_unit: durationUnit,
             };
 
+            let serviceId = editingId;
+
             if (editingId) {
                 await supabase.from('services').update(payload).eq('id', editingId);
             } else {
-                await supabase.from('services').insert(payload);
+                const { data: newSvc, error: insErr } = await supabase.from('services').insert(payload).select('id').single();
+                if (insErr) throw insErr;
+                serviceId = newSvc.id;
+            }
+
+            if (priceType === 'budget') {
+                const validQuestions = questions.map(q => q.trim()).filter(q => q.length > 0);
+                const { data: existingForm } = await supabase.from('service_forms').select('id').eq('service_id', serviceId).maybeSingle();
+                
+                if (existingForm) {
+                    await supabase.from('service_forms').update({ questions: validQuestions }).eq('id', existingForm.id);
+                } else {
+                    await supabase.from('service_forms').insert({ service_id: serviceId, questions: validQuestions });
+                }
+            } else {
+                await supabase.from('service_forms').delete().eq('service_id', serviceId);
             }
 
             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -335,6 +356,48 @@ export default function ManageServicesScreen() {
                                 )}
                             </View>
 
+                            {priceType === 'budget' && (
+                                <View style={styles.questionsContainer}>
+                                    <View style={styles.questionsHeader}>
+                                        <Text style={styles.inputLabel}>PERGUNTAS PARA O ORÇAMENTO</Text>
+                                        <TouchableOpacity 
+                                            style={styles.addQuestionBtn}
+                                            onPress={() => setQuestions([...questions, ''])}
+                                        >
+                                            <Ionicons name="add" size={16} color={Colors.primary} />
+                                            <Text style={styles.addQuestionText}>Adicionar</Text>
+                                        </TouchableOpacity>
+                                    </View>
+                                    
+                                    {questions.length === 0 ? (
+                                        <Text style={styles.questionsHint}>
+                                            Adicione perguntas para o cliente responder ao pedir um orçamento (ex: Qual o tamanho em m²?).
+                                        </Text>
+                                    ) : (
+                                        questions.map((q, index) => (
+                                            <View key={index} style={styles.questionRow}>
+                                                <TextInput
+                                                    style={styles.questionInput}
+                                                    value={q}
+                                                    onChangeText={(text) => {
+                                                        const newQ = [...questions];
+                                                        newQ[index] = text;
+                                                        setQuestions(newQ);
+                                                    }}
+                                                    placeholder={`Pergunta ${index + 1}`}
+                                                />
+                                                <TouchableOpacity 
+                                                    style={styles.removeQuestionBtn}
+                                                    onPress={() => setQuestions(questions.filter((_, i) => i !== index))}
+                                                >
+                                                    <Ionicons name="trash-outline" size={20} color={Colors.error} />
+                                                </TouchableOpacity>
+                                            </View>
+                                        ))
+                                    )}
+                                </View>
+                            )}
+
                             <Text style={styles.inputLabel}>LOCAL DO ATENDIMENTO</Text>
                             <View style={styles.locationGrid}>
                                 {LOCATION_OPTIONS.map(o => (
@@ -425,6 +488,15 @@ const styles = StyleSheet.create({
     locBtnActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
     locBtnText: { ...Typography.bodySmall, fontWeight: '800', color: Colors.textTertiary },
     locBtnTextActive: { color: Colors.white },
+
+    questionsContainer: { marginBottom: 24, padding: 16, backgroundColor: '#F8F9FA', borderRadius: 20, borderWidth: 1, borderColor: Colors.borderLight },
+    questionsHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
+    addQuestionBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 4, paddingHorizontal: 8, backgroundColor: '#E0E7FF', borderRadius: 8 },
+    addQuestionText: { fontSize: 12, fontWeight: '800', color: Colors.primary },
+    questionsHint: { ...Typography.bodySmall, color: Colors.textTertiary, fontStyle: 'italic', textAlign: 'center', paddingVertical: 10 },
+    questionRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 12 },
+    questionInput: { flex: 1, backgroundColor: Colors.white, borderRadius: 16, padding: 14, ...Typography.bodySmall, color: Colors.text, fontWeight: '600', borderWidth: 1, borderColor: Colors.borderLight },
+    removeQuestionBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#FFF5F5', justifyContent: 'center', alignItems: 'center' },
 
     saveBtn: { backgroundColor: Colors.primary, paddingVertical: 20, borderRadius: 24, alignItems: 'center', ...Shadows.lg },
     saveBtnText: { color: Colors.white, fontWeight: '900', fontSize: 17 }

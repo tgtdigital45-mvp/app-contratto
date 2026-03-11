@@ -28,9 +28,12 @@ type Message = {
     sender_id: string | null;
     content: string | null;
     file_url: string | null;
+    file_type: string | null;
+    proposal_id: string | null;
     is_system_message: boolean;
     created_at: string;
     profiles: { first_name: string | null; last_name: string | null; } | null;
+    order_proposals: { id: string; amount: number; status: string; estimated_duration: string | null; notes: string | null; } | null;
 };
 
 export default function ChatScreen() {
@@ -48,6 +51,8 @@ export default function ChatScreen() {
 
     const [budgetModalVisible, setBudgetModalVisible] = useState(false);
     const [budgetInput, setBudgetInput] = useState('');
+    const [budgetDuration, setBudgetDuration] = useState('');
+    const [budgetNotes, setBudgetNotes] = useState('');
     const [sendingBudget, setSendingBudget] = useState(false);
 
     const scrollViewRef = useRef<ScrollView>(null);
@@ -125,7 +130,7 @@ export default function ChatScreen() {
         try {
             const { data, error } = await supabase
                 .from('messages')
-                .select('id, order_id, sender_id, content, file_url, is_system_message, created_at, profiles!messages_sender_id_fkey(first_name, last_name)')
+                .select('id, order_id, sender_id, content, file_url, file_type, proposal_id, is_system_message, created_at, profiles!messages_sender_id_fkey(first_name, last_name), order_proposals(id, amount, status, estimated_duration, notes)')
                 .eq('order_id', orderIdToFetch)
                 .order('created_at', { ascending: true });
             if (error) throw error;
@@ -152,7 +157,7 @@ export default function ChatScreen() {
 
                     const { data } = await supabase
                         .from('messages')
-                        .select('id, order_id, sender_id, content, file_url, is_system_message, created_at, profiles!messages_sender_id_fkey(first_name, last_name)')
+                        .select('id, order_id, sender_id, content, file_url, file_type, proposal_id, is_system_message, created_at, profiles!messages_sender_id_fkey(first_name, last_name), order_proposals(id, amount, status, estimated_duration, notes)')
                         .eq('id', (payload.new as any).id)
                         .single();
                     if (data) {
@@ -211,6 +216,8 @@ export default function ChatScreen() {
 
     const handleSendBudget = () => {
         setBudgetInput('');
+        setBudgetDuration('');
+        setBudgetNotes('');
         setBudgetModalVisible(true);
     };
 
@@ -223,26 +230,42 @@ export default function ChatScreen() {
         }
         setSendingBudget(true);
         try {
+            // 1. Criar a proposta formal em order_proposals
+            const { data: proposalData, error: proposalError } = await supabase
+                .from('order_proposals')
+                .insert({
+                    order_id: order.id,
+                    company_id: order.company_id,
+                    amount: numericPrice,
+                    estimated_duration: budgetDuration.trim() || null,
+                    notes: budgetNotes.trim() || null,
+                    status: 'pending'
+                })
+                .select('id')
+                .single();
+            if (proposalError) throw proposalError;
+
+            // 2. Atualizar order para refletir na UI o price pendente
             const { error: orderError } = await supabase
                 .from('service_orders')
                 .update({ total_price: numericPrice })
                 .eq('id', order.id);
             if (orderError) throw orderError;
 
+            // 3. Enviar a mensagem vinculando a proposta
             const { error: msgError } = await supabase
                 .from('messages')
                 .insert({
                     order_id: order.id,
                     sender_id: session.user.id,
-                    content: `Orçamento: R$ ${numericPrice.toFixed(2)}`,
-                    message_type: 'budget_proposal',
-                    metadata: { amount: numericPrice, currency: 'BRL' },
+                    content: `Orçamento de R$ ${numericPrice.toFixed(2)} enviado.`,
+                    proposal_id: proposalData.id
                 });
             if (msgError) throw msgError;
 
             setOrder({ ...order, total_price: numericPrice });
             setBudgetModalVisible(false);
-            Alert.alert('Enviado!', `Orçamento de R$ ${numericPrice.toFixed(2)} enviado ao cliente.`);
+            Alert.alert('Enviado!', `Formulário de orçamento de R$ ${numericPrice.toFixed(2)} foi enviado ao cliente.`);
         } catch (e: any) {
             logger.error('Erro ao enviar orçamento:', e);
             Alert.alert('Erro', `Falha ao enviar orçamento: ${e.message || 'Erro desconhecido'}`);
@@ -295,7 +318,7 @@ export default function ChatScreen() {
             const { data, error } = await supabase
                 .from('messages')
                 .insert({ order_id: order.id, sender_id: session.user.id, content: text })
-                .select('id, order_id, sender_id, content, file_url, is_system_message, created_at, profiles!messages_sender_id_fkey(first_name, last_name)')
+                .select('id, order_id, sender_id, content, file_url, file_type, proposal_id, is_system_message, created_at, profiles!messages_sender_id_fkey(first_name, last_name), order_proposals(id, amount, status, estimated_duration, notes)')
                 .single();
 
             if (error) throw error;
@@ -344,8 +367,8 @@ export default function ChatScreen() {
             // Send the message with the image
             const { data: msgData, error: msgError } = await supabase
                 .from('messages')
-                .insert({ order_id: order.id, sender_id: session.user.id, content: '', file_url: urlData.publicUrl })
-                .select('id, order_id, sender_id, content, file_url, is_system_message, created_at, profiles!messages_sender_id_fkey(first_name, last_name)')
+                .insert({ order_id: order.id, sender_id: session.user.id, content: '', file_url: urlData.publicUrl, file_type: `image/${fileExt}` })
+                .select('id, order_id, sender_id, content, file_url, file_type, proposal_id, is_system_message, created_at, profiles!messages_sender_id_fkey(first_name, last_name)')
                 .single();
 
             if (msgError) throw msgError;
@@ -467,9 +490,17 @@ export default function ChatScreen() {
                     </Text>
                 </View>
 
-                <TouchableOpacity style={styles.reportHeaderBtn} onPress={handleReport}>
-                    <Ionicons name="flag-outline" size={20} color={Colors.error} />
-                </TouchableOpacity>
+                {!isProvider && (
+                    <TouchableOpacity style={styles.reportHeaderBtn} onPress={handleReport}>
+                        <Ionicons name="flag-outline" size={20} color={Colors.error} />
+                    </TouchableOpacity>
+                )}
+
+                {isProvider && (
+                    <TouchableOpacity style={styles.reportHeaderBtn} onPress={handleReport}>
+                        <Ionicons name="flag-outline" size={20} color={Colors.error} />
+                    </TouchableOpacity>
+                )}
 
                 <TouchableOpacity style={[styles.reportHeaderBtn, { marginLeft: 8 }]} onPress={handleBlock}>
                     <Ionicons name="hand-right-outline" size={20} color={Colors.error} />
@@ -477,16 +508,18 @@ export default function ChatScreen() {
             </View>
 
             {/* Provider Actions Header */}
-            {isProvider && order.status === 'pending' && (
+            {isProvider && (order.status === 'pending' || (order.status === 'accepted' && order.services?.price_type === 'budget' && !order.total_price)) && (
                 <View style={styles.providerActionsBox}>
-                    <Text style={styles.actionPromptText}>Novo pedido! O que deseja fazer?</Text>
+                    <Text style={styles.actionPromptText}>
+                        {order.status === 'pending' ? 'Novo pedido! O que deseja fazer?' : 'Pedido aceito! Envie sua proposta para o cliente.'}
+                    </Text>
 
                     {order.services?.price_type === 'budget' && !order.total_price ? (
                         <TouchableOpacity style={styles.budgetBtn} onPress={handleSendBudget}>
                             <Ionicons name="document-text" size={16} color={Colors.primary} />
-                            <Text style={styles.budgetText}>Avaliar e Enviar Orçamento</Text>
+                            <Text style={styles.budgetText}>Enviar Proposta de Orçamento</Text>
                         </TouchableOpacity>
-                    ) : (
+                    ) : order.status === 'pending' && (
                         <View style={styles.actionButtonsRow}>
                             <TouchableOpacity style={[styles.actBtn, styles.actAccept]} onPress={() => handleUpdateStatus('accepted')}>
                                 <Ionicons name="checkmark" size={16} color={Colors.white} />
@@ -502,7 +535,7 @@ export default function ChatScreen() {
             )}
 
             {/* Customer Options (Quando Provider mandou Orçamento) */}
-            {!isProvider && order.status === 'pending' && order.services?.price_type === 'budget' && order.total_price !== null && (
+            {!isProvider && (order.status === 'pending' || order.status === 'accepted') && order.services?.price_type === 'budget' && order.total_price !== null && !order.scheduled_for && !messages.some(m => m.order_proposals?.status === 'accepted') && (
                 <View style={[styles.providerActionsBox, { backgroundColor: '#f0fdf4', borderColor: '#dcfce7' }]}>
                     <Text style={[styles.actionPromptText, { color: '#166534', fontWeight: '700' }]}>
                         O Profissional enviou um orçamento de R$ {order.total_price}
@@ -551,6 +584,22 @@ export default function ChatScreen() {
                         </Text>
                     </View>
 
+                    {order.status === 'accepted' && (
+                        <View style={[styles.systemBubble, { backgroundColor: '#e2f5e8', borderColor: '#bdf1cf', marginTop: 8 }]}>
+                            <Ionicons name="checkmark-circle" size={22} color={Colors.success} style={{ marginBottom: 4 }} />
+                            <Text style={[styles.systemText, { color: Colors.success, fontWeight: '600' }]}>
+                                {isProvider ? 'Você confirmou o pedido!' : 'Profissional aceitou! Você já pode conversar livremente.'}
+                            </Text>
+                        </View>
+                    )}
+
+                    {(order.status === 'canceled' || order.status === 'rejected') && (
+                        <View style={[styles.systemBubble, { backgroundColor: '#ffecec', borderColor: '#ffd1d1', marginTop: 8 }]}>
+                            <Ionicons name="close-circle" size={22} color={Colors.error} style={{ marginBottom: 4 }} />
+                            <Text style={[styles.systemText, { color: Colors.error, fontWeight: '600' }]}>Pedido Cancelado/Recusado.</Text>
+                        </View>
+                    )}
+
                     {isLoadingMessages && (
                         <ActivityIndicator size="small" color={Colors.primary} style={{ marginVertical: 16 }} />
                     )}
@@ -567,8 +616,9 @@ export default function ChatScreen() {
                             );
                         }
 
-                        if ((msg as any).message_type === 'budget_proposal') {
-                            const amount = (msg as any).metadata?.amount;
+                        if (msg.proposal_id && msg.order_proposals) {
+                            const amount = msg.order_proposals.amount;
+                            const status = msg.order_proposals.status;
                             return (
                                 <View key={msg.id} style={[styles.msgRow, isMe ? styles.msgRowMe : styles.msgRowOther]}>
                                     {!isMe && (
@@ -586,8 +636,24 @@ export default function ChatScreen() {
                                         <Text style={styles.proposalAmount}>
                                             R$ {amount ? Number(amount).toFixed(2) : '—'}
                                         </Text>
+
+                                        {msg.order_proposals?.estimated_duration && (
+                                            <View style={styles.proposalDetailRow}>
+                                                <Ionicons name="time-outline" size={14} color={Colors.textSecondary} />
+                                                <Text style={styles.proposalDetailText}>Prazo: {msg.order_proposals.estimated_duration}</Text>
+                                            </View>
+                                        )}
+
+                                        {msg.order_proposals?.notes && (
+                                            <View style={styles.proposalNotesBox}>
+                                                <Text style={styles.proposalNotesText}>{msg.order_proposals.notes}</Text>
+                                            </View>
+                                        )}
+
                                         <Text style={styles.proposalHint}>
-                                            {isMe ? 'Orçamento enviado' : 'Veja as opções acima para aceitar'}
+                                            {status === 'accepted' ? 'Proposta Aceita!' :
+                                                status === 'rejected' ? 'Proposta Recusada.' :
+                                                    isMe ? 'Aguardando resposta do cliente.' : 'Se disponível, clique no botão Acima para Aceitar.'}
                                         </Text>
                                         <Text style={[styles.msgTime, { marginTop: 6 }]}>{formatTime(msg.created_at)}</Text>
                                     </View>
@@ -619,22 +685,6 @@ export default function ChatScreen() {
                             </View>
                         );
                     })}
-
-                    {order.status === 'accepted' && (
-                        <View style={[styles.systemBubble, { backgroundColor: '#e2f5e8', borderColor: '#bdf1cf' }]}>
-                            <Ionicons name="checkmark-circle" size={22} color={Colors.success} style={{ marginBottom: 4 }} />
-                            <Text style={[styles.systemText, { color: Colors.success, fontWeight: '600' }]}>
-                                {isProvider ? 'Você confirmou o pedido!' : 'Profissional aceitou! Você já pode conversar livremente.'}
-                            </Text>
-                        </View>
-                    )}
-
-                    {(order.status === 'canceled' || order.status === 'rejected') && (
-                        <View style={[styles.systemBubble, { backgroundColor: '#ffecec', borderColor: '#ffd1d1' }]}>
-                            <Ionicons name="close-circle" size={22} color={Colors.error} style={{ marginBottom: 4 }} />
-                            <Text style={[styles.systemText, { color: Colors.error, fontWeight: '600' }]}>Pedido Cancelado/Recusado.</Text>
-                        </View>
-                    )}
 
                     <View style={{ height: 20 }} />
                 </ScrollView>
@@ -693,7 +743,9 @@ export default function ChatScreen() {
                                 <View style={styles.modalBox}>
                                     <View style={styles.modalHeaderIndicator} />
                                     <Text style={styles.modalTitle}>Enviar Orçamento</Text>
-                                    <Text style={styles.modalSubtitle}>Digite o valor a cobrar do cliente:</Text>
+                                    <Text style={styles.modalSubtitle}>Preencha os detalhes da proposta:</Text>
+
+                                    <Text style={styles.fieldLabel}>Valor Total (R$)</Text>
                                     <TextInput
                                         style={styles.modalInput}
                                         value={budgetInput}
@@ -701,10 +753,27 @@ export default function ChatScreen() {
                                         placeholder="Ex: 250,00"
                                         keyboardType="numeric"
                                         placeholderTextColor={Colors.textTertiary}
-                                        autoFocus
-                                        returnKeyType="done"
-                                        onSubmitEditing={confirmSendBudget}
                                     />
+
+                                    <Text style={styles.fieldLabel}>Prazo Estimado</Text>
+                                    <TextInput
+                                        style={styles.modalInputSmall}
+                                        value={budgetDuration}
+                                        onChangeText={setBudgetDuration}
+                                        placeholder="Ex: 3 dias, 1 hora..."
+                                        placeholderTextColor={Colors.textTertiary}
+                                    />
+
+                                    <Text style={styles.fieldLabel}>Observações / Materiais</Text>
+                                    <TextInput
+                                        style={[styles.modalInputSmall, { height: 80, textAlignVertical: 'top', paddingTop: 12 }]}
+                                        value={budgetNotes}
+                                        onChangeText={setBudgetNotes}
+                                        placeholder="Descreva o que está incluso..."
+                                        placeholderTextColor={Colors.textTertiary}
+                                        multiline
+                                    />
+
                                     <View style={styles.modalButtons}>
                                         <TouchableOpacity style={styles.modalCancel} onPress={() => setBudgetModalVisible(false)}>
                                             <Text style={styles.modalCancelText}>Cancelar</Text>
@@ -716,7 +785,7 @@ export default function ChatScreen() {
                                         >
                                             {sendingBudget
                                                 ? <ActivityIndicator size="small" color={Colors.white} />
-                                                : <Text style={styles.modalConfirmText}>Enviar Orçamento</Text>}
+                                                : <Text style={styles.modalConfirmText}>Enviar Proposta</Text>}
                                         </TouchableOpacity>
                                     </View>
                                 </View>
@@ -798,9 +867,16 @@ const styles = StyleSheet.create({
     modalConfirm: { flex: 1, height: 50, borderRadius: 12, backgroundColor: Colors.primary, justifyContent: 'center', alignItems: 'center' },
     modalConfirmText: { color: Colors.white, fontSize: 15, fontWeight: '700' },
 
-    proposalCard: { maxWidth: '80%', backgroundColor: Colors.primaryLight, borderWidth: 1, borderColor: '#DBEAFE', borderRadius: 16, padding: 16, paddingBottom: 10 },
-    proposalHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
-    proposalTitle: { fontSize: 14, fontWeight: '800', color: Colors.primary },
-    proposalAmount: { fontSize: 28, fontWeight: '900', color: Colors.text, letterSpacing: -1, marginBottom: 4 },
-    proposalHint: { fontSize: 12, color: Colors.textSecondary, fontWeight: '500' },
+    proposalCard: { maxWidth: '85%', backgroundColor: '#f0f7ff', borderWidth: 1, borderColor: '#dbeafe', borderRadius: 20, padding: 16, paddingBottom: 10, ...Shadows.sm },
+    proposalHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
+    proposalTitle: { fontSize: 13, fontWeight: '800', color: Colors.primary, textTransform: 'uppercase', letterSpacing: 0.5 },
+    proposalAmount: { fontSize: 32, fontWeight: '900', color: Colors.text, letterSpacing: -1, marginBottom: 8 },
+    proposalDetailRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 6 },
+    proposalDetailText: { fontSize: 13, color: Colors.textSecondary, fontWeight: '600' },
+    proposalNotesBox: { backgroundColor: Colors.white, padding: 10, borderRadius: 12, marginBottom: 12, borderWidth: 1, borderColor: '#e5e7eb' },
+    proposalNotesText: { fontSize: 13, color: Colors.text, lineHeight: 18 },
+    proposalHint: { fontSize: 11, color: Colors.textTertiary, fontWeight: '500', fontStyle: 'italic' },
+
+    fieldLabel: { fontSize: 14, fontWeight: '700', color: Colors.text, marginBottom: 8, marginLeft: 4 },
+    modalInputSmall: { borderWidth: 1.5, borderColor: Colors.borderLight, borderRadius: 16, height: 50, paddingHorizontal: 16, fontSize: 15, backgroundColor: Colors.surface, color: Colors.text, marginBottom: 16 },
 });

@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { AuthProvider, useAuth } from '../contexts/AuthContext';
-import { View, ActivityIndicator, Text, Animated, StyleSheet, Platform } from 'react-native';
+import { View, ActivityIndicator, Text, Animated, StyleSheet } from 'react-native';
 import { StripeProvider } from '@stripe/stripe-react-native';
 import { STRIPE_PUBLISHABLE_KEY } from '../utils/stripe';
+import Constants, { ExecutionEnvironment } from 'expo-constants';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Colors } from '../utils/theme';
-import { AppState, AppStateStatus } from 'react-native';
-import * as Notifications from 'expo-notifications';
+import { AppState, AppStateStatus, Platform } from 'react-native';
+import type * as NotificationsType from 'expo-notifications';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { requestTrackingPermissionsAsync } from 'expo-tracking-transparency';
 import { logger } from '../utils/logger';
@@ -56,6 +57,17 @@ function RootLayoutNav() {
     }, []);
 
     useEffect(() => {
+        if (hasSeenIntro === false) {
+            AsyncStorage.getItem('HAS_SEEN_INTRO').then(val => {
+                if (val === 'true') {
+                    setHasSeenIntro(true);
+                    logger.log('Intro state updated: user has seen intro.');
+                }
+            });
+        }
+    }, [segments, hasSeenIntro]);
+
+    useEffect(() => {
         if (isLoading || !splashFinished || hasSeenIntro === null) return;
 
         const inAuthGroup = segments[0] === '(auth)';
@@ -63,35 +75,42 @@ function RootLayoutNav() {
         const inIntro = segments.includes('intro');
         const isBrowse = segments.includes('browse');
         const isCompanyDetails = segments[0] === 'company';
-        const isTabs = segments[0] === '(tabs)';
 
-        if (!session) {
-            // Permitir acesso a browse e detalhes da empresa sem login
-            if (isBrowse || isCompanyDetails) return;
+        logger.log(`RootNav: Session: ${!!session}, Profile: ${!!profile}, Role: ${profile?.role}, Segments: ${segments.join('/')}`);
 
-            if (!hasSeenIntro && !inIntro) {
-                router.replace('/(auth)/intro');
-            } else if (hasSeenIntro && !inAuthGroup) {
-                // Se já viu a intro mas não está logado, redireciona para login
-                // apenas se tentar acessar áreas protegidas (ex: favoritos, notificações, pedidos)
-                // Se estiver no modo visitante, permite Tabs e Browse, mas protege Orders/Admin/Profile-Settings
-                const segList = segments as string[];
-                const isTabs = segList[0] === '(tabs)';
-                const isBrowse = isTabs && segList.length > 1 && (segList[1] === 'index' || segList[1] === 'browse');
+        // 1. Se não viu a introdução, sempre redireciona para lá
+        if (!hasSeenIntro && !inIntro) {
+            router.replace('/(auth)/intro');
+            return;
+        }
 
-                if (!isBrowse) {
-                    router.replace('/(auth)/login');
-                }
+        // Se já viu a intro, mas está nela, redireciona para login (ou tabs se logado)
+        if (hasSeenIntro && inIntro) {
+            if (session) {
+                router.replace('/(tabs)');
+            } else {
+                router.replace('/(auth)/login');
             }
-        } else if (session) {
-            if (!profile) return;
+            return;
+        }
 
-            if (!profile.role) {
+        // 2. Lógica de Autenticação/Onboarding
+        if (!session) {
+            // Permitimos ver browse/company profile sem login
+            if (isBrowse || isCompanyDetails || inAuthGroup) return;
+            router.replace('/(auth)/login');
+        } else {
+            // Logado
+            // Se o perfil existe mas não tem role, manda pro onboarding
+            if (profile && !profile.role) {
                 if (!inOnboarding) {
                     router.replace('/(auth)/onboarding');
                 }
-            } else if (profile.role) {
+            } 
+            // Se tem role e está em telas de auth/intro/login, manda pras tabs
+            else if (profile?.role) {
                 if (inAuthGroup || inOnboarding || inIntro) {
+                    // Pequeno delay para garantir que o router esteja pronto
                     router.replace('/(tabs)');
                 }
             }
@@ -101,7 +120,13 @@ function RootLayoutNav() {
     useEffect(() => {
         const subscription = AppState.addEventListener('change', (nextAppState: AppStateStatus) => {
             if (nextAppState === 'active') {
-                Notifications.setBadgeCountAsync(0);
+                // Notificações removidas do Expo Go no SDK 53
+                if (Platform.OS !== 'web' && Constants.executionEnvironment !== ExecutionEnvironment.StoreClient) {
+                    try {
+                        const Notifications = require('expo-notifications');
+                        Notifications.setBadgeCountAsync(0).catch(() => {});
+                    } catch (e) {}
+                }
             }
         });
 

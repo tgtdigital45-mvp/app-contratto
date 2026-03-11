@@ -19,7 +19,7 @@ type formField = {
     options?: string[];
 };
 
-const QUESTIONS: formField[] = [
+const DEFAULT_QUESTIONS: formField[] = [
     { id: 'q1', type: 'text', title: 'Descreva de forma curta o que você precisa:', required: true },
     { id: 'q2', type: 'select', title: 'Qual a urgência do serviço?', required: true, options: ['Alta (O quanto antes)', 'Média (Próximos dias)', 'Baixa (Sem pressa)'] },
     { id: 'q3', type: 'text', title: 'Alguma observação, detalhe ou dúvida extra? (Opcional)', required: false }
@@ -32,28 +32,48 @@ export default function ServiceFormScreen() {
 
     const [service, setService] = useState<any>(null);
     const [loading, setLoading] = useState(true);
+    const [activeQuestions, setActiveQuestions] = useState<formField[]>(DEFAULT_QUESTIONS);
     const [answers, setAnswers] = useState<Record<string, string>>({});
     const [submitting, setSubmitting] = useState(false);
 
     useEffect(() => {
-        async function fetchService() {
+        async function fetchServiceAndForm() {
             try {
-                const { data, error } = await supabase
-                    .from('services')
-                    .select('id, company_id, price, title')
-                    .eq('id', id)
-                    .single();
+                // Fetch service and form in parallel
+                const [svcRes, formRes] = await Promise.all([
+                    supabase
+                        .from('services')
+                        .select('id, company_id, price, title')
+                        .eq('id', id)
+                        .single(),
+                    supabase
+                        .from('service_forms')
+                        .select('questions, is_required')
+                        .eq('service_id', id)
+                        .maybeSingle()
+                ]);
 
-                if (error) throw error;
-                setService(data);
+                if (svcRes.error) throw svcRes.error;
+                setService(svcRes.data);
+
+                // If dynamic form exists and has questions
+                if (formRes && formRes.data && formRes.data.questions && Array.isArray(formRes.data.questions) && formRes.data.questions.length > 0) {
+                    const dynamicFields: formField[] = formRes.data.questions.map((q: string, idx: number) => ({
+                        id: `dq_${idx}`,
+                        title: q,
+                        required: formRes.data?.is_required ?? true,
+                        type: 'text' // Custom forms currently support text input
+                    }));
+                    setActiveQuestions(dynamicFields);
+                }
             } catch (error) {
-                logger.error('Error fetching service:', error);
+                logger.error('Error fetching service/form:', error);
             } finally {
                 setLoading(false);
             }
         }
 
-        if (id) fetchService();
+        if (id) fetchServiceAndForm();
     }, [id]);
 
     const handleAnswer = (questionId: string, text: string) => {
@@ -66,7 +86,7 @@ export default function ServiceFormScreen() {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
 
         // Validate required questions
-        for (const q of QUESTIONS) {
+        for (const q of activeQuestions) {
             if (q.required && !answers[q.id]) {
                 Alert.alert("Atenção", `Por favor, responda a pergunta obrigatória: ${q.title}`);
                 return;
@@ -84,22 +104,32 @@ export default function ServiceFormScreen() {
                     company_id: service.company_id,
                     service_id: id,
                     status: 'pending',
-                    total_price: service.price
+                    total_price: null
                 })
                 .select()
                 .single();
 
             if (orderError) throw orderError;
 
-            // 2. Format Answers for Chat Message
+            // 2. Save structured answers to form_responses
+            const { error: responseError } = await supabase
+                .from('form_responses')
+                .insert({
+                    order_id: orderData.id,
+                    answers: answers
+                });
+
+            if (responseError) logger.warn('Failed to save structured responses, but order was created:', responseError);
+
+            // 3. Format Answers for Chat Message (Human readable summary)
             let messageContent = `**Nova Solicitação de Orçamento**\n\n`;
-            QUESTIONS.forEach(q => {
+            activeQuestions.forEach(q => {
                 if (answers[q.id]) {
                     messageContent += `**${q.title}**\n${answers[q.id]}\n\n`;
                 }
             });
 
-            // 3. Insert into 'messages'
+            // 4. Insert into 'messages'
             const { error: msgError } = await supabase
                 .from('messages')
                 .insert({
@@ -121,7 +151,7 @@ export default function ServiceFormScreen() {
 
             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
 
-            // 4. Success! Navigate directly to the newly created chat
+            // 5. Success! Navigate directly to the newly created chat
             router.replace({ pathname: '/orders/chat', params: { orderId: orderData.id } });
 
         } catch (error) {
@@ -181,7 +211,7 @@ export default function ServiceFormScreen() {
                         </View>
                     </FadeInView>
 
-                    {QUESTIONS.map((q, index) => (
+                    {activeQuestions.map((q: formField, index: number) => (
                         <FadeInView key={q.id} translateY={20} delay={200 + index * 100}>
                             <View style={styles.questionCard}>
                                 <Text style={styles.questionTitle}>
@@ -201,7 +231,7 @@ export default function ServiceFormScreen() {
 
                                 {q.type === 'select' && q.options && (
                                     <View style={styles.optionsContainer}>
-                                        {q.options.map(opt => (
+                                        {q.options.map((opt: string) => (
                                             <TouchableOpacity
                                                 key={opt}
                                                 style={[styles.optionBox, answers[q.id] === opt && styles.optionBoxSelected]}

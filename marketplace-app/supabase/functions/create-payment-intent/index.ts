@@ -1,6 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import Stripe from "stripe";
-import { createClient } from "supabase";
+import Stripe from "npm:stripe@^14.0.0";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.0";
 
 const stripe = new Stripe(Deno.env.get("STRIPE_SECRET_KEY")!, {
     apiVersion: "2024-04-10",
@@ -31,18 +31,22 @@ Deno.serve(async (req: Request) => {
             });
         }
 
-        const supabaseClient = createClient(supabaseUrl, supabaseAnonKey, {
-            global: { headers: { Authorization: authHeader } },
+        const userRes = await fetch(`${supabaseUrl}/auth/v1/user`, {
+            headers: {
+                Authorization: authHeader,
+                apikey: supabaseAnonKey,
+            },
         });
 
-        const { data: { user }, error: userError } = await supabaseClient.auth.getUser();
-        if (userError || !user) {
-            console.error("Auth error:", userError);
+        if (!userRes.ok) {
+            console.error("Auth error:", await userRes.text());
             return new Response(JSON.stringify({ error: "Usuário não autenticado." }), {
                 status: 401,
                 headers: { "Content-Type": "application/json", ...CORS_HEADERS },
             });
         }
+
+        const user = await userRes.json();
 
         const { order_id } = await req.json();
         if (!order_id) {
@@ -85,14 +89,12 @@ Deno.serve(async (req: Request) => {
             });
         }
 
-        // VALIDATION: Order status must be 'accepted' to proceed to payment
-        // We check against both 'accepted' and 'pending' (if it's a fixed price direct payment, but here the marketplace rule is wait for professional)
-        if (order.status !== 'accepted') {
+        // VALIDATION: Order status must be 'accepted' or 'pending' to proceed to payment
+        if (order.status !== 'accepted' && order.status !== 'pending') {
             const currentStatus = order.status;
             console.warn(`Tentativa de pagamento em pedido inválido: Pedido ${order_id} com status '${currentStatus}'`);
             
             let message = `O pagamento não é permitido para pedidos com status '${currentStatus}'.`;
-            if (currentStatus === 'pending') message = "Aguarde o profissional aceitar o pedido antes de realizar o pagamento.";
             
             return new Response(JSON.stringify({ error: message }), {
                 status: 400,

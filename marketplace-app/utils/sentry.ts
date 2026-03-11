@@ -9,13 +9,16 @@ const getSentry = () => {
 
 export const initSentry = () => {
     const Sentry = getSentry();
-    if (Sentry) {
+    const dsn = 'https://placeholder@sentry.io/placeholder';
+    if (Sentry && dsn && !dsn.includes('placeholder')) {
         Sentry.init({
-            dsn: 'https://placeholder@sentry.io/placeholder',
+            dsn: dsn,
             debug: __DEV__,
             enableAutoSessionTracking: true,
             environment: __DEV__ ? 'development' : 'production',
         });
+    } else if (Sentry && __DEV__) {
+        console.log('Sentry disabled: Invalid or placeholder DSN');
     }
 };
 

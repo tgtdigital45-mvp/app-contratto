@@ -9,6 +9,8 @@ import { useAuth } from '../../contexts/AuthContext';
 import { Colors, Spacing, BorderRadius, Shadows, Typography } from '../../utils/theme';
 import { Skeleton } from '../../components/ui/SkeletonLoader';
 import { logger } from '../../utils/logger';
+import QRCode from 'react-native-qrcode-svg';
+import { CameraView, useCameraPermissions } from 'expo-camera';
 
 type OrderDetail = {
     id: string;
@@ -16,12 +18,13 @@ type OrderDetail = {
     scheduled_for: string;
     total_price: number;
     created_at: string;
-    description: string;
-    address_reference: string;
+    address_reference?: string;
+    // description: string; // Coluna não existe no DB
     services: {
         title: string;
         description: string;
         price: number;
+        price_type: 'fixed' | 'budget';
     };
     companies: {
         business_name: string;
@@ -56,13 +59,41 @@ export default function OrderDetailScreen() {
     const [cancelReason, setCancelReason] = useState('');
     const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
 
+    const [permission, requestPermission] = useCameraPermissions();
+    const [showScanner, setShowScanner] = useState(false);
+    const [scannedAction, setScannedAction] = useState<'in_progress' | 'completed' | null>(null);
+
+    const handleScanResult = (result: any) => {
+        if (scannedAction && result.data === order?.id) {
+            setShowScanner(false);
+            handleUpdateStatus(scannedAction);
+            setScannedAction(null);
+        } else if (result.data !== order?.id) {
+            Alert.alert('Código Inválido', 'Este QR Code não pertence a este pedido.');
+            setShowScanner(false);
+            setScannedAction(null);
+        }
+    };
+
+    const openScanner = async (action: 'in_progress' | 'completed') => {
+        if (!permission?.granted) {
+            const { granted } = await requestPermission();
+            if (!granted) {
+                Alert.alert('Permissão necessária', 'Precisamos de acesso à câmera para ler o QR Code.');
+                return;
+            }
+        }
+        setScannedAction(action);
+        setShowScanner(true);
+    };
+
     const fetchOrderDetails = async () => {
         try {
             const { data, error } = await supabase
                 .from('service_orders')
                 .select(`
-                    id, status, scheduled_for, total_price, created_at, description, address_reference,
-                    services(title, description, price),
+                    id, status, scheduled_for, total_price, created_at, address_reference,
+                    services(title, description, price, price_type),
                     companies(business_name, logo_url),
                     profiles:client_id(first_name, last_name)
                 `)
@@ -229,7 +260,9 @@ export default function OrderDetailScreen() {
                         <View style={styles.priceRow}>
                             <Text style={styles.priceLabel}>Valor Total</Text>
                             <Text style={styles.priceValue}>
-                                {order.total_price.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+                                {order.total_price != null 
+                                    ? order.total_price.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+                                    : 'A combinar'}
                             </Text>
                         </View>
                     </View>
@@ -266,9 +299,11 @@ export default function OrderDetailScreen() {
                         <View style={styles.row}>
                             <Ionicons name="calendar-outline" size={20} color={Colors.textSecondary} />
                             <Text style={styles.infoText}>
-                                {new Date(order.scheduled_for).toLocaleString('pt-BR', {
-                                    day: '2-digit', month: 'long', hour: '2-digit', minute: '2-digit'
-                                })}
+                                {order.scheduled_for 
+                                    ? new Date(order.scheduled_for).toLocaleString('pt-BR', {
+                                        day: '2-digit', month: 'long', hour: '2-digit', minute: '2-digit'
+                                      })
+                                    : 'Data a combinar'}
                             </Text>
                         </View>
                         {order.address_reference && (
@@ -280,25 +315,38 @@ export default function OrderDetailScreen() {
                     </View>
                 </View>
 
-                {order.description && (
+                {(order as any).description && (
                     <View style={styles.section}>
                         <Text style={styles.sectionTitle}>Observações</Text>
                         <View style={styles.card}>
-                            <Text style={styles.infoText}>{order.description}</Text>
+                            <Text style={styles.infoText}>{(order as any).description}</Text>
                         </View>
                     </View>
                 )}
 
                 {order.status === 'pending' && isProvider && (
                     <TouchableOpacity
-                        style={[styles.primaryBtn, isUpdatingStatus && { opacity: 0.6 }]}
-                        onPress={() => handleUpdateStatus('accepted')}
+                        style={[
+                            styles.primaryBtn, 
+                            order.services?.price_type === 'budget' && { backgroundColor: '#F59E0B' },
+                            isUpdatingStatus && { opacity: 0.6 }
+                        ]}
+                        onPress={() => {
+                            if (order.services?.price_type === 'budget') {
+                                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                                router.push(`/orders/chat?orderId=${order.id}`);
+                            } else {
+                                handleUpdateStatus('accepted');
+                            }
+                        }}
                         disabled={isUpdatingStatus}
                     >
                         {isUpdatingStatus ? (
                             <ActivityIndicator color={Colors.white} size="small" />
                         ) : (
-                            <Text style={styles.primaryBtnText}>Aceitar Pedido</Text>
+                            <Text style={styles.primaryBtnText}>
+                                {order.services?.price_type === 'budget' ? 'Enviar Orçamento' : 'Aceitar Pedido'}
+                            </Text>
                         )}
                     </TouchableOpacity>
                 )}
@@ -306,13 +354,16 @@ export default function OrderDetailScreen() {
                 {order.status === 'accepted' && isProvider && (
                     <TouchableOpacity
                         style={[styles.primaryBtn, isUpdatingStatus && { opacity: 0.6 }]}
-                        onPress={() => handleUpdateStatus('in_progress')}
+                        onPress={() => openScanner('in_progress')}
                         disabled={isUpdatingStatus}
                     >
                         {isUpdatingStatus ? (
                             <ActivityIndicator color={Colors.white} size="small" />
                         ) : (
-                            <Text style={styles.primaryBtnText}>Iniciar Serviço</Text>
+                            <>
+                                <Ionicons name="qr-code-outline" size={20} color={Colors.white} style={{ marginRight: 8 }} />
+                                <Text style={styles.primaryBtnText}>Ler QR Code e Iniciar</Text>
+                            </>
                         )}
                     </TouchableOpacity>
                 )}
@@ -320,15 +371,15 @@ export default function OrderDetailScreen() {
                 {order.status === 'in_progress' && isProvider && (
                     <TouchableOpacity
                         style={[styles.primaryBtn, { backgroundColor: Colors.success }, isUpdatingStatus && { opacity: 0.6 }]}
-                        onPress={() => handleUpdateStatus('completed')}
+                        onPress={() => openScanner('completed')}
                         disabled={isUpdatingStatus}
                     >
                         {isUpdatingStatus ? (
                             <ActivityIndicator color={Colors.white} size="small" />
                         ) : (
                             <>
-                                <Ionicons name="checkmark-circle" size={20} color={Colors.white} style={{ marginRight: 8 }} />
-                                <Text style={styles.primaryBtnText}>Concluir Serviço</Text>
+                                <Ionicons name="qr-code-outline" size={20} color={Colors.white} style={{ marginRight: 8 }} />
+                                <Text style={styles.primaryBtnText}>Ler QR Code e Concluir</Text>
                             </>
                         )}
                     </TouchableOpacity>
@@ -345,6 +396,23 @@ export default function OrderDetailScreen() {
                         <Ionicons name="star" size={20} color={Colors.white} style={{ marginRight: 8 }} />
                         <Text style={styles.primaryBtnText}>Avaliar Serviço</Text>
                     </TouchableOpacity>
+                )}
+
+                {!isProvider && (order.status === 'accepted' || order.status === 'in_progress') && (
+                    <View style={styles.section}>
+                        <Text style={styles.sectionTitle}>Código de Segurança / Check-in</Text>
+                        <View style={[styles.card, { alignItems: 'center', paddingVertical: 32 }]}>
+                            <QRCode
+                                value={order.id}
+                                size={200}
+                                color={Colors.text}
+                                backgroundColor={Colors.white}
+                            />
+                            <Text style={[styles.infoText, { marginTop: 16, textAlign: 'center', flex: 0 }]}>
+                                Mostre este código para o profissional ao {order.status === 'accepted' ? 'iniciar' : 'concluir'} o serviço.
+                            </Text>
+                        </View>
+                    </View>
                 )}
 
                 {canCancel && (
@@ -412,6 +480,47 @@ export default function OrderDetailScreen() {
                     </View>
                 </TouchableWithoutFeedback>
             </Modal>
+
+            {/* Modal do Scanner de QR Code */}
+            <Modal
+                visible={showScanner}
+                transparent={false}
+                animationType="slide"
+                onRequestClose={() => setShowScanner(false)}
+            >
+                <SafeAreaView style={{ flex: 1, backgroundColor: '#000' }}>
+                    <View style={{ flex: 1, position: 'relative' }}>
+                        <CameraView
+                            style={StyleSheet.absoluteFillObject}
+                            facing="back"
+                            barcodeScannerSettings={{
+                                barcodeTypes: ['qr'],
+                            }}
+                            onBarcodeScanned={(result) => {
+                                if (showScanner) {
+                                  handleScanResult(result);
+                                }
+                            }}
+                        />
+                        <View style={styles.scannerOverlay}>
+                            <View style={styles.scannerTopBar}>
+                                <TouchableOpacity onPress={() => setShowScanner(false)} style={styles.scannerCloseBtn}>
+                                    <Ionicons name="close" size={28} color={Colors.white} />
+                                </TouchableOpacity>
+                                <Text style={styles.scannerTitle}>Ler QR Code</Text>
+                                <View style={{ width: 44 }} />
+                            </View>
+                            <View style={styles.scannerTarget}>
+                                <View style={styles.scannerCornerTL} />
+                                <View style={styles.scannerCornerTR} />
+                                <View style={styles.scannerCornerBL} />
+                                <View style={styles.scannerCornerBR} />
+                            </View>
+                            <Text style={styles.scannerInstruction}>Posicione o código do cliente na área demarcada</Text>
+                        </View>
+                    </View>
+                </SafeAreaView>
+            </Modal>
         </SafeAreaView >
     );
 }
@@ -458,4 +567,15 @@ const styles = StyleSheet.create({
     modalCancelText: { ...Typography.label, color: Colors.textSecondary, fontWeight: '700' },
     modalConfirmBtn: { flex: 1, paddingVertical: 16, borderRadius: 14, backgroundColor: Colors.error, alignItems: 'center' },
     modalConfirmText: { ...Typography.label, color: Colors.white, fontWeight: '800' },
+    
+    scannerOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'space-between', paddingVertical: 40 },
+    scannerTopBar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20 },
+    scannerCloseBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(255,255,255,0.3)', justifyContent: 'center', alignItems: 'center' },
+    scannerTitle: { color: Colors.white, fontSize: 18, fontWeight: '700' },
+    scannerTarget: { alignSelf: 'center', width: 250, height: 250, backgroundColor: 'transparent' },
+    scannerCornerTL: { position: 'absolute', top: 0, left: 0, width: 40, height: 40, borderColor: Colors.primary, borderTopWidth: 4, borderLeftWidth: 4, borderTopLeftRadius: 10 },
+    scannerCornerTR: { position: 'absolute', top: 0, right: 0, width: 40, height: 40, borderColor: Colors.primary, borderTopWidth: 4, borderRightWidth: 4, borderTopRightRadius: 10 },
+    scannerCornerBL: { position: 'absolute', bottom: 0, left: 0, width: 40, height: 40, borderColor: Colors.primary, borderBottomWidth: 4, borderLeftWidth: 4, borderBottomLeftRadius: 10 },
+    scannerCornerBR: { position: 'absolute', bottom: 0, right: 0, width: 40, height: 40, borderColor: Colors.primary, borderBottomWidth: 4, borderRightWidth: 4, borderBottomRightRadius: 10 },
+    scannerInstruction: { color: Colors.white, textAlign: 'center', fontSize: 16, fontWeight: '600', paddingHorizontal: 40, marginBottom: 40 },
 });

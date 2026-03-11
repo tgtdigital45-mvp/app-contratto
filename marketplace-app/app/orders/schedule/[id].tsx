@@ -21,6 +21,7 @@ type Order = {
         location_type: string;
         estimated_duration: number | null;
         duration_unit: string | null;
+        price_type: 'fixed' | 'budget';
     } | null;
     companies: {
         business_name: string;
@@ -67,7 +68,7 @@ export default function ScheduleScreen() {
             .select(`
                 id,
                 total_price,
-                services(title, location_type, estimated_duration, duration_unit),
+                services(title, location_type, estimated_duration, duration_unit, price_type),
                 companies!service_orders_company_id_fkey(
                     business_name,
                     opening_hours,
@@ -130,6 +131,15 @@ export default function ScheduleScreen() {
                 .eq('id', order.id);
 
             if (updateError) throw updateError;
+            
+            // Se for do tipo 'budget', buscar a proposta relacionada e atualizar status
+            if (order.services?.price_type === 'budget') {
+                await supabase
+                    .from('order_proposals')
+                    .update({ status: 'accepted' })
+                    .eq('order_id', order.id)
+                    .eq('status', 'pending');
+            }
 
             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
             Alert.alert(

@@ -64,53 +64,83 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
             if (data) {
                 setProfile(data as Profile);
                 AsyncStorage.setItem('@user_profile_cache', JSON.stringify(data));
+            } else {
+                setProfile(null);
             }
         }
     };
 
     useEffect(() => {
         let mounted = true;
+        let authStateFetched = false;
 
         async function getInitialSession() {
             try {
-                // Load cached profile to avoid layout shift / loader flicker
+                // Load cached profile to avoid layout shift
                 const cachedProfileStr = await AsyncStorage.getItem('@user_profile_cache');
                 if (cachedProfileStr && mounted) {
-                    setProfile(JSON.parse(cachedProfileStr));
-                    setIsLoading(false);
+                    try {
+                        const cached = JSON.parse(cachedProfileStr);
+                        setProfile(cached);
+                        // We still want to verify with Supabase, so we keep isLoading true 
+                        // unless we want instant UI (risky if session is actually gone)
+                    } catch (e) {}
                 }
 
-                const { data: { session } } = await supabase.auth.getSession();
+                logger.log('AuthContext: Buscando sessão inicial...');
+                const { data: { session: initialSession }, error } = await supabase.auth.getSession();
+
+                if (error) throw error;
 
                 if (mounted) {
-                    setSession(session);
-                    setUser(session?.user ?? null);
+                    authStateFetched = true;
+                    setSession(initialSession);
+                    setUser(initialSession?.user ?? null);
 
-                    if (session?.user) {
-                        const profileData = await fetchProfile(session.user.id);
+                    if (initialSession?.user) {
+                        logger.log('AuthContext: Sessão encontrada para', initialSession.user.id);
+                        const profileData = await fetchProfile(initialSession.user.id);
                         if (mounted && profileData) {
                             setProfile(profileData as Profile);
                             AsyncStorage.setItem('@user_profile_cache', JSON.stringify(profileData));
-                            // Register for Push
-                            registerForPushNotificationsAsync(session.user.id);
+                            registerForPushNotificationsAsync(initialSession.user.id);
                         }
-                    } else if (mounted) {
+                    } else {
+                        logger.log('AuthContext: Nenhuma sessão inicial encontrada.');
+                        // Só limpamos o cache se o Supabase confirmou que não tem nada
                         AsyncStorage.removeItem('@user_profile_cache');
                         setProfile(null);
                     }
                 }
             } catch (error) {
-                logger.warn('Erro ao carregar sessão inicial:', error);
+                logger.warn('AuthContext: Erro na sessão inicial:', error);
             } finally {
-                if (mounted) setIsLoading(false);
+                // Timeout de segurança: se após 3 segundos ainda estiver carregando, liberamos 
+                // para evitar tela branca infinita se o Supabase demorar a responder.
+                setTimeout(() => {
+                    if (mounted) setIsLoading(false);
+                }, 1500);
             }
         }
 
         getInitialSession();
 
         const { data: { subscription } } = supabase.auth.onAuthStateChange(
-            async (event: any, currentSession: Session | null) => {
+            async (event, currentSession) => {
                 if (!mounted) return;
+
+                logger.log(`AuthContext: Evento Auth - ${event}`);
+                
+                // Se for o check inicial e o getInitialSession já estiver cuidando, podemos ignorar 
+                // se o session for null para evitar flickering/limpeza precoce
+                if (event === 'INITIAL_SESSION' && !currentSession && !authStateFetched) {
+                    setIsLoading(false);
+                    return;
+                }
+
+                if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
+                    setIsLoading(false);
+                }
 
                 const prevUser = user;
                 setSession(currentSession);
@@ -121,12 +151,13 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
                     if (mounted) {
                         setProfile(profileData as Profile);
                         AsyncStorage.setItem('@user_profile_cache', JSON.stringify(profileData));
-                        // Register for Push if newly logged in
+                        
                         if (event === 'SIGNED_IN' || !prevUser) {
                             registerForPushNotificationsAsync(currentSession.user.id);
                         }
                     }
-                } else {
+                } else if (event === 'SIGNED_OUT' || (event === 'INITIAL_SESSION' && !currentSession)) {
+                    // Limpeza definitiva
                     if (mounted) {
                         if (prevUser) unregisterPushToken(prevUser.id);
                         setProfile(null);
@@ -136,7 +167,6 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
             }
         );
 
-        // Setup notification listeners
         const cleanupNotifications = setupNotificationListeners();
 
         return () => {

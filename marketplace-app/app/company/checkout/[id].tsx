@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useRef } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, ActivityIndicator, TextInput } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -20,6 +20,7 @@ type Service = {
     companies: {
         business_name: string;
     };
+    service_forms?: { id: string; questions: string[] }[];
 };
 
 export default function CheckoutScreen() {
@@ -27,6 +28,7 @@ export default function CheckoutScreen() {
     const router = useRouter();
     const { session } = useAuth();
     const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<'card' | 'local'>('card');
+    const [formAnswers, setFormAnswers] = useState<string[]>([]);
 
     const [service, setService] = useState<Service | null>(null);
     const [loading, setLoading] = useState(true);
@@ -40,12 +42,18 @@ export default function CheckoutScreen() {
             try {
                 const { data: svcData, error: svcError } = await supabase
                     .from('services')
-                    .select('*, companies(business_name)')
+                    .select('*, companies(business_name), service_forms(id, questions)')
                     .eq('id', id)
                     .single();
 
                 if (svcError) throw svcError;
-                setService(svcData as unknown as Service);
+                
+                const typedData = svcData as unknown as Service;
+                setService(typedData);
+                
+                if (typedData.service_forms && typedData.service_forms.length > 0) {
+                    setFormAnswers(new Array(typedData.service_forms[0].questions.length).fill(''));
+                }
             } catch (error) {
                 logger.error('Error fetching data:', error);
             } finally {
@@ -59,25 +67,49 @@ export default function CheckoutScreen() {
     const handleConfirmBooking = async () => {
         // Guardas de segurança
         if (!session?.user.id || !service || isSubmitting || submissionRef.current) return;
+        
+        const isBudgetFlow = service.price_type === 'budget';
+        
+        if (isBudgetFlow && service.service_forms && service.service_forms.length > 0) {
+            if (formAnswers.some(a => !a.trim())) {
+                Alert.alert("Atenção", "Por favor, responda todas as perguntas do profissional para enviar o pedido de orçamento.");
+                return;
+            }
+        }
 
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
         setIsSubmitting(true);
         submissionRef.current = true;
 
         try {
-            const { error } = await supabase
+            const { data: newOrder, error } = await supabase
                 .from('service_orders')
                 .insert({
                     client_id: session.user.id,
                     company_id: service.company_id,
                     service_id: service.id,
                     status: 'pending',
-                    total_price: service.price_type === 'fixed' ? service.price : null,
-                    scheduled_for: scheduledFor ? decodeURIComponent(scheduledFor) : new Date().toISOString(),
+                    total_price: isBudgetFlow ? null : service.price,
+                    scheduled_for: scheduledFor ? decodeURIComponent(scheduledFor) : null,
                     address_reference: addressRef ? decodeURIComponent(addressRef) : null,
-                });
+                })
+                .select('id')
+                .single();
 
             if (error) throw error;
+            
+            if (isBudgetFlow && service.service_forms && service.service_forms.length > 0) {
+                const questionsObj = service.service_forms[0].questions;
+                const finalAnswers: Record<string, string> = {};
+                questionsObj.forEach((q, idx) => {
+                    finalAnswers[q] = formAnswers[idx];
+                });
+
+                await supabase.from('form_responses').insert({
+                    order_id: newOrder.id,
+                    answers: finalAnswers
+                });
+            }
 
             // Feedback visual de sucesso antes de navegar
             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -202,6 +234,32 @@ export default function CheckoutScreen() {
                 </FadeInView>
 
                 <FadeInView translateY={20} delay={300}>
+                    {/* Formulario Dinamico (Orcamento) */}
+                    {isBudget && service.service_forms && service.service_forms.length > 0 && service.service_forms[0].questions.length > 0 && (
+                        <View style={styles.section}>
+                            <Text style={styles.sectionTitle}>Questionário do Profissional</Text>
+                            <Text style={styles.sectionSubtitle}>Responda para que o profissional possa avaliar seu pedido e enviar um orçamento preciso.</Text>
+                            
+                            {service.service_forms[0].questions.map((q, idx) => (
+                                <View key={idx} style={styles.questionBlock}>
+                                    <Text style={styles.questionLabel}>{q}</Text>
+                                    <TextInput
+                                        style={styles.answerInput}
+                                        value={formAnswers[idx]}
+                                        onChangeText={(text) => {
+                                            const newAnswers = [...formAnswers];
+                                            newAnswers[idx] = text;
+                                            setFormAnswers(newAnswers);
+                                        }}
+                                        placeholder="Sua resposta..."
+                                        placeholderTextColor={Colors.textTertiary}
+                                        multiline
+                                    />
+                                </View>
+                            ))}
+                        </View>
+                    )}
+
                     {/* Security Info */}
                     <View style={styles.securityInfo}>
                         <Ionicons name="shield-checkmark" size={16} color={Colors.success} />
@@ -295,6 +353,33 @@ const styles = StyleSheet.create({
         ...Typography.h4,
         color: Colors.text,
         marginBottom: 16
+    },
+    sectionSubtitle: {
+        ...Typography.caption,
+        color: Colors.textSecondary,
+        marginBottom: 16,
+        lineHeight: 20
+    },
+
+    questionBlock: {
+        marginBottom: 16
+    },
+    questionLabel: {
+        ...Typography.bodySmall,
+        fontWeight: '700',
+        color: Colors.text,
+        marginBottom: 8
+    },
+    answerInput: {
+        backgroundColor: Colors.white,
+        borderWidth: 1,
+        borderColor: Colors.borderLight,
+        borderRadius: BorderRadius.md,
+        padding: 16,
+        ...Typography.bodySmall,
+        color: Colors.text,
+        minHeight: 100,
+        textAlignVertical: 'top'
     },
 
     summaryCard: {

@@ -8,6 +8,8 @@ import {
     FlatList,
     Image,
     StatusBar,
+    NativeSyntheticEvent,
+    NativeScrollEvent,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -42,14 +44,16 @@ const SLIDES = [
 export default function IntroScreen() {
     const router = useRouter();
     const [currentIndex, setCurrentIndex] = useState(0);
-    const flatListRef = useRef<FlatList>(null);
+    const flatListRef = useRef<FlatList<(typeof SLIDES)[0]>>(null);
 
     const handleContinue = async () => {
         if (currentIndex < SLIDES.length - 1) {
+            const nextIndex = currentIndex + 1;
             flatListRef.current?.scrollToIndex({
-                index: currentIndex + 1,
+                index: nextIndex,
                 animated: true,
             });
+            setCurrentIndex(nextIndex);
         } else {
             await AsyncStorage.setItem('HAS_SEEN_INTRO', 'true');
             router.replace('/(auth)/login');
@@ -59,11 +63,10 @@ export default function IntroScreen() {
     const handleOpenPrivacy = () => WebBrowser.openBrowserAsync(LEGAL_URLS.PRIVACY_POLICY);
     const handleOpenTerms = () => WebBrowser.openBrowserAsync(LEGAL_URLS.TERMS_OF_USE);
 
-    const onViewableItemsChanged = useRef(({ viewableItems }: any) => {
-        if (viewableItems.length > 0) {
-            setCurrentIndex(viewableItems[0].index);
-        }
-    }).current;
+    const handleMomentumScrollEnd = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+        const nextIndex = Math.round(event.nativeEvent.contentOffset.x / width);
+        setCurrentIndex(nextIndex);
+    };
 
     const renderItem = ({ item }: { item: (typeof SLIDES)[0] }) => (
         <View style={styles.slide}>
@@ -98,8 +101,7 @@ export default function IntroScreen() {
                 horizontal
                 pagingEnabled
                 showsHorizontalScrollIndicator={false}
-                onViewableItemsChanged={onViewableItemsChanged}
-                viewabilityConfig={{ itemVisiblePercentThreshold: 50 }}
+                onMomentumScrollEnd={handleMomentumScrollEnd}
                 keyExtractor={(item) => item.id}
                 bounces={false}
             />

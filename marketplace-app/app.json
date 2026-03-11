@@ -12,7 +12,17 @@
       "backgroundColor": "#0D3B2E"
     },
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.tgtdigital.contratto",
+      "config": {
+        "usesNonExemptEncryption": false
+      },
+      "infoPlist": {
+        "NSCameraUsageDescription": "Precisamos de acesso à câmera para você tirar fotos do serviço ou atualizar seu perfil.",
+        "NSPhotoLibraryUsageDescription": "Precisamos de acesso à galeria para você anexar arquivos e fotos do serviço.",
+        "NSLocationWhenInUseUsageDescription": "Usamos sua localização para encontrar prestadores de serviço próximos a você.",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "Usamos sua localização para encontrar prestadores de serviço próximos a você."
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -22,7 +32,15 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.anonymous.contratto"
+      "package": "com.tgtdigital.contratto",
+      "permissions": [
+        "CAMERA",
+        "READ_EXTERNAL_STORAGE",
+        "WRITE_EXTERNAL_STORAGE",
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
+        "POST_NOTIFICATIONS"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -30,18 +48,20 @@
     "scheme": "contratto",
     "extra": {
       "eas": {
-        "projectId": "SEU_EAS_PROJECT_ID_AQUI"
-      }
+        "projectId": "6f39929d-547e-409b-9920-e8c2822de3da"
+      },
+      "router": {}
     },
     "plugins": [
       "expo-router",
       [
         "@stripe/stripe-react-native",
         {
-          "merchantIdentifier": "merchant.com.contratto",
+          "merchantIdentifier": "merchant.com.tgtdigital.contratto",
           "enableGooglePay": true
         }
       ]
-    ]
+    ],
+    "owner": "matheuscfs"
   }
 }
