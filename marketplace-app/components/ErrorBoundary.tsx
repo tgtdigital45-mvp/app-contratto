@@ -2,6 +2,7 @@ import React, { Component, ReactNode } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, Typography, BorderRadius } from '../utils/theme';
+import { captureException } from '../utils/sentry';
 
 type Props = { children: ReactNode };
 type State = { hasError: boolean; errorMessage: string };
@@ -14,9 +15,7 @@ export class ErrorBoundary extends Component<Props, State> {
     }
 
     componentDidCatch(error: Error) {
-        // Aqui você pode integrar Sentry ou outro serviço de tracking
-        // Ex: Sentry.captureException(error);
-        console.error('[ErrorBoundary]', error);
+        captureException(error);
     }
 
     handleRetry = () => {

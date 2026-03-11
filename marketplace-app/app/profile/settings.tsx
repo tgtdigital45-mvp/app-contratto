@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, Switch, TouchableOpacity, ScrollView, Alert, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, Switch, TouchableOpacity, ScrollView, Alert, ActivityIndicator, Modal, TextInput, KeyboardAvoidingView, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
@@ -19,6 +19,8 @@ export default function SettingsScreen() {
     const [emailAlerts, setEmailAlerts] = useState(true);
     const [loading, setLoading] = useState(true);
     const [changingPassword, setChangingPassword] = useState(false);
+    const [passwordModalVisible, setPasswordModalVisible] = useState(false);
+    const [passwordEmail, setPasswordEmail] = useState('');
 
     useEffect(() => {
         async function loadSettings() {
@@ -79,31 +81,23 @@ export default function SettingsScreen() {
     };
 
     const handleChangePassword = () => {
-        Alert.prompt(
-            'Alterar Senha',
-            'Digite seu e-mail para receber o link de redefinição:',
-            [
-                { text: 'Cancelar', style: 'cancel' },
-                {
-                    text: 'Enviar',
-                    onPress: async (email?: string) => {
-                        if (!email?.trim()) return;
-                        setChangingPassword(true);
-                        try {
-                            const { error } = await supabase.auth.resetPasswordForEmail(email.trim());
-                            if (error) throw error;
-                            Alert.alert('Enviado!', 'Verifique seu e-mail para redefinir a senha.');
-                        } catch (e: any) {
-                            Alert.alert('Erro', e.message || 'Não foi possível enviar o e-mail.');
-                        } finally {
-                            setChangingPassword(false);
-                        }
-                    },
-                },
-            ],
-            'plain-text',
-            session?.user?.email || ''
-        );
+        setPasswordEmail(session?.user?.email || '');
+        setPasswordModalVisible(true);
+    };
+
+    const handleSendPasswordReset = async () => {
+        if (!passwordEmail.trim()) return;
+        setChangingPassword(true);
+        try {
+            const { error } = await supabase.auth.resetPasswordForEmail(passwordEmail.trim());
+            if (error) throw error;
+            setPasswordModalVisible(false);
+            Alert.alert('Enviado!', 'Verifique seu e-mail para redefinir a senha.');
+        } catch (e: any) {
+            Alert.alert('Erro', e.message || 'Não foi possível enviar o e-mail.');
+        } finally {
+            setChangingPassword(false);
+        }
     };
 
     const handleOpenPrivacy = () => {
@@ -279,6 +273,52 @@ export default function SettingsScreen() {
                     <Text style={styles.copyrightText}>© 2026 Contratto Digital</Text>
                 </View>
             </ScrollView>
+
+            <Modal
+                visible={passwordModalVisible}
+                transparent
+                animationType="fade"
+                onRequestClose={() => setPasswordModalVisible(false)}
+            >
+                <KeyboardAvoidingView
+                    behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+                    style={styles.modalOverlay}
+                >
+                    <View style={styles.modalCard}>
+                        <Text style={styles.modalTitle}>Alterar Senha</Text>
+                        <Text style={styles.modalMessage}>Digite seu e-mail para receber o link de redefinição:</Text>
+                        <TextInput
+                            style={styles.modalInput}
+                            value={passwordEmail}
+                            onChangeText={setPasswordEmail}
+                            keyboardType="email-address"
+                            autoCapitalize="none"
+                            autoCorrect={false}
+                            placeholder="seu@email.com"
+                            placeholderTextColor={Colors.textTertiary}
+                        />
+                        <View style={styles.modalActions}>
+                            <TouchableOpacity
+                                style={styles.modalBtnCancel}
+                                onPress={() => setPasswordModalVisible(false)}
+                                disabled={changingPassword}
+                            >
+                                <Text style={styles.modalBtnCancelText}>Cancelar</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                                style={styles.modalBtnConfirm}
+                                onPress={handleSendPasswordReset}
+                                disabled={changingPassword || !passwordEmail.trim()}
+                            >
+                                {changingPassword
+                                    ? <ActivityIndicator size="small" color={Colors.white} />
+                                    : <Text style={styles.modalBtnConfirmText}>Enviar</Text>
+                                }
+                            </TouchableOpacity>
+                        </View>
+                    </View>
+                </KeyboardAvoidingView>
+            </Modal>
         </SafeAreaView>
     );
 }
@@ -340,5 +380,16 @@ const styles = StyleSheet.create({
     },
 
     appVersion: { marginTop: 40, alignItems: 'center' },
-    versionText: { color: Colors.textTertiary, fontSize: 13, fontWeight: '500' }
+    versionText: { color: Colors.textTertiary, fontSize: 13, fontWeight: '500' },
+
+    modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center', padding: 24 },
+    modalCard: { backgroundColor: Colors.white, borderRadius: 16, padding: 24, width: '100%' },
+    modalTitle: { fontSize: 18, fontWeight: '700', color: Colors.text, marginBottom: 8 },
+    modalMessage: { fontSize: 14, color: Colors.textSecondary, marginBottom: 16 },
+    modalInput: { borderWidth: 1, borderColor: Colors.border, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 12, fontSize: 16, color: Colors.text, marginBottom: 20 },
+    modalActions: { flexDirection: 'row', gap: 12 },
+    modalBtnCancel: { flex: 1, paddingVertical: 12, borderRadius: 10, borderWidth: 1, borderColor: Colors.border, alignItems: 'center' },
+    modalBtnCancelText: { fontSize: 15, fontWeight: '600', color: Colors.textSecondary },
+    modalBtnConfirm: { flex: 1, paddingVertical: 12, borderRadius: 10, backgroundColor: Colors.primary, alignItems: 'center' },
+    modalBtnConfirmText: { fontSize: 15, fontWeight: '600', color: Colors.white },
 });

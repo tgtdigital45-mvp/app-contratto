@@ -9,7 +9,7 @@ const getSentry = () => {
 
 export const initSentry = () => {
     const Sentry = getSentry();
-    const dsn = 'https://placeholder@sentry.io/placeholder';
+    const dsn = process.env.EXPO_PUBLIC_SENTRY_DSN;
     if (Sentry && dsn && !dsn.includes('placeholder')) {
         Sentry.init({
             dsn: dsn,

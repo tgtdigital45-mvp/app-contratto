@@ -213,8 +213,6 @@ export default function CustomerHome({ profile }: CustomerHomeProps) {
                                                 {service.price_type === 'fixed' ? `R$ ${service.price}` : 'Sob orçamento'}
                                             </Text>
                                             <View style={styles.dot} />
-                                            <Ionicons name="star" size={10} color={Colors.warning} />
-                                            <Text style={styles.featuredRating}>{service.company.rating || '4.9'}</Text>
                                         </View>
                                     </View>
                                 </TouchableOpacity>
@@ -236,9 +234,7 @@ export default function CustomerHome({ profile }: CustomerHomeProps) {
                                     <Text style={styles.providerName}>{service.title}</Text>
                                     <Text style={styles.providerBio} numberOfLines={1}>{service.company.business_name}</Text>
                                     <View style={styles.providerMeta}>
-                                        <Ionicons name="star" size={12} color={Colors.warning} />
-                                        <Text style={styles.providerTag}>{service.company.rating || '4.8'}</Text>
-                                        <Text style={styles.providerTag}>• {service.company.address_city}</Text>
+                                        <Text style={styles.providerTag}>{service.company.address_city}</Text>
                                         <Text style={[styles.providerTag, { color: Colors.primary, fontWeight: '800' }]}>
                                             • {service.price_type === 'fixed' ? `R$ ${service.price}` : 'Orçamento'}
                                         </Text>

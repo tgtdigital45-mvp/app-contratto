@@ -101,16 +101,17 @@ function RootLayoutNav() {
             router.replace('/(auth)/login');
         } else {
             // Logado
-            // Se o perfil existe mas não tem role, manda pro onboarding
-            if (profile && !profile.role) {
+            // Se o perfil ainda não existe ou não tem role selecionado
+            if (!profile || !profile.role) {
                 if (!inOnboarding) {
+                    logger.log('RootNav: Usuário sem perfil completo, enviando para onboarding.');
                     router.replace('/(auth)/onboarding');
                 }
             } 
-            // Se tem role e está em telas de auth/intro/login, manda pras tabs
-            else if (profile?.role) {
+            // Se tem role e está em telas de auth/intro/onboarding, manda pras tabs
+            else {
                 if (inAuthGroup || inOnboarding || inIntro) {
-                    // Pequeno delay para garantir que o router esteja pronto
+                    logger.log('RootNav: Usuário autenticado, enviando para tabs.');
                     router.replace('/(tabs)');
                 }
             }
